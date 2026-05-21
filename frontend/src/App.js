@@ -7,9 +7,12 @@ import {
   Sparkle, Download, Warning, CheckCircle, ArrowRight, GameController,
   Wrench, WifiHigh, Brain, ListChecks, House, MagicWand, Key,
 } from "@phosphor-icons/react";
+import LicenseGate from "@/LicenseGate";
+import AdminPanel from "@/AdminPanel";
+import { api as apiClient, API, getLicenseKey, clearLicense } from "@/api";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// API + BACKEND_URL are reused from /api module above
 
 const NAV = [
   { id: "home", label: "INÍCIO", icon: House },
@@ -708,14 +711,30 @@ function DiagnoseView() {
 // ============ APP ============
 function App() {
   const [active, setActive] = useState("home");
-  const [keyStatus, setKeyStatus] = useState(null); // null=loading, {has_key, locked}
+  const [licValid, setLicValid] = useState(null); // null=checking, true=ok, false=needs gate
+  const [route, setRoute] = useState(window.location.hash);
 
   useEffect(() => {
-    axios.get(`${API}/config/status`).then((r) => setKeyStatus(r.data)).catch(() => setKeyStatus({ has_key: false, locked: false }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const onHash = () => setRoute(window.location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const needsKey = keyStatus && !keyStatus.has_key;
+  useEffect(() => {
+    if (route === "#admin") return; // skip license check on admin route
+    const key = getLicenseKey();
+    if (!key) { setLicValid(false); return; }
+    apiClient.post("/license/validate")
+      .then(() => setLicValid(true))
+      .catch(() => { clearLicense(); setLicValid(false); });
+  }, [route]);
+
+  // Admin route — totally separate
+  if (route === "#admin") return <AdminPanel />;
+
+  if (licValid === null) {
+    return <div className="min-h-screen flex items-center justify-center pf-mono text-[#a0a0a0]" data-testid="loading-screen">A validar licença...</div>;
+  }
 
   const renderView = () => {
     switch (active) {
@@ -732,7 +751,7 @@ function App() {
 
   return (
     <div className="App pf-grain min-h-screen flex flex-col md:flex-row">
-      {needsKey && <KeySetupModal onDone={() => setKeyStatus({ has_key: true, locked: true })} />}
+      {!licValid && <LicenseGate onUnlock={() => setLicValid(true)} />}
       <Sidebar active={active} setActive={setActive} />
       <main className="flex-1 overflow-x-hidden">
         <MobileNav active={active} setActive={setActive} />

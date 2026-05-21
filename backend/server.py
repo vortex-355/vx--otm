@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
 from fastapi.responses import PlainTextResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -16,6 +16,13 @@ from optimizer_data import (
     list_windows_tweaks,
     list_network_tweaks,
     list_games,
+)
+from licensing import (
+    get_db, validate_license_for_request, require_admin, make_jwt,
+    verify_admin_credentials, dashboard_stats, GenerateKeyRequest,
+    create_license, list_licenses, revoke_license, delete_license,
+    discord_notify, PACKAGES_USD, LICENSE_TYPES, gen_license_key,
+    expires_for, now_utc, _serialize_license,
 )
 
 ROOT_DIR = Path(__file__).parent
@@ -313,28 +320,8 @@ async def root():
 
 @api_router.get("/config/status")
 async def config_status():
-    """Returns whether the AI key is configured and whether it is locked (already saved to APPDATA)."""
-    has_key = bool(get_emergent_key())
-    locked = is_key_locked()
-    return {"has_key": has_key, "locked": locked}
-
-
-class KeySetupRequest(BaseModel):
-    key: str
-
-
-@api_router.post("/config/key")
-async def config_set_key(req: KeySetupRequest):
-    """One-shot key setup. Refuses to overwrite an existing key file."""
-    if is_key_locked():
-        raise HTTPException(403, "Chave já configurada. Não pode ser alterada via UI.")
-    if not req.key or len(req.key.strip()) < 10:
-        raise HTTPException(400, "Chave inválida.")
-    cfg_dir = get_config_dir()
-    cfg_dir.mkdir(parents=True, exist_ok=True)
-    cfg_path = cfg_dir / "config.json"
-    cfg_path.write_text(json.dumps({"emergent_llm_key": req.key.strip()}), encoding="utf-8")
-    return {"ok": True, "path": str(cfg_path)}
+    """Returns whether the server has the LLM key configured (server-side only)."""
+    return {"has_llm_key": bool(os.environ.get("EMERGENT_LLM_KEY", "").strip())}
 
 
 @api_router.post("/optimize", response_model=OptimizeResponse)
@@ -346,6 +333,7 @@ async def optimize(
     gpu: str = Form(""),
     ram: str = Form(""),
     refresh_rate: str = Form(""),
+    _lic: Dict = Depends(validate_license_for_request),
 ):
     if preset not in ("low_end", "competitive"):
         raise HTTPException(400, "Preset inválido. Usa 'low_end' ou 'competitive'.")
@@ -413,22 +401,22 @@ class ScriptRequest(BaseModel):
 
 
 @api_router.get("/windows/tweaks")
-async def get_windows_tweaks():
+async def get_windows_tweaks(_lic: Dict = Depends(validate_license_for_request)):
     return {"tweaks": list_windows_tweaks()}
 
 
 @api_router.get("/network/tweaks")
-async def get_network_tweaks():
+async def get_network_tweaks(_lic: Dict = Depends(validate_license_for_request)):
     return {"tweaks": list_network_tweaks()}
 
 
 @api_router.get("/games")
-async def get_games():
+async def get_games(_lic: Dict = Depends(validate_license_for_request)):
     return {"games": list_games()}
 
 
 @api_router.get("/games/{game_id}")
-async def get_game_config(game_id: str):
+async def get_game_config(game_id: str, _lic: Dict = Depends(validate_license_for_request)):
     cfg = build_game_config(game_id)
     if not cfg:
         raise HTTPException(404, "Jogo não encontrado.")
@@ -436,15 +424,15 @@ async def get_game_config(game_id: str):
 
 
 @api_router.post("/windows/generate")
-async def generate_windows_script(req: ScriptRequest):
+async def generate_windows_script(req: ScriptRequest, _lic: Dict = Depends(validate_license_for_request)):
     script = build_powershell_script(req.tweak_ids, source="windows")
-    return {"script": script, "filename": "precision-fix-windows.ps1"}
+    return {"script": script, "filename": "vx-otm-windows.ps1"}
 
 
 @api_router.post("/network/generate")
-async def generate_network_script(req: ScriptRequest):
+async def generate_network_script(req: ScriptRequest, _lic: Dict = Depends(validate_license_for_request)):
     script = build_powershell_script(req.tweak_ids, source="network")
-    return {"script": script, "filename": "precision-fix-network.ps1"}
+    return {"script": script, "filename": "vx-otm-network.ps1"}
 
 
 class DiagnoseRequest(BaseModel):
@@ -460,7 +448,7 @@ class ProfileRequest(BaseModel):
 
 
 @api_router.post("/profile")
-async def ai_profile(req: ProfileRequest):
+async def ai_profile(req: ProfileRequest, _lic: Dict = Depends(validate_license_for_request)):
     """Use Claude Sonnet 4.5 to recommend a complete 1-click optimization profile."""
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
@@ -507,7 +495,7 @@ async def ai_profile(req: ProfileRequest):
 
 
 @api_router.post("/diagnose")
-async def ai_diagnose(req: DiagnoseRequest):
+async def ai_diagnose(req: DiagnoseRequest, _lic: Dict = Depends(validate_license_for_request)):
     """Use Claude Sonnet 4.5 to diagnose PC issues from symptoms."""
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
@@ -544,6 +532,208 @@ async def ai_diagnose(req: DiagnoseRequest):
     except Exception as e:
         logger.warning(f"Diagnose AI failed: {e}")
         raise HTTPException(500, "Falha na análise IA. Tenta novamente.")
+
+
+# ============== LICENSE / CLIENT VALIDATION ==============
+@api_router.post("/license/validate")
+async def license_validate(payload: Dict = Depends(validate_license_for_request)):
+    """Client calls this on startup. Header X-License-Key + X-HWID."""
+    return {
+        "ok": True,
+        "type": payload.get("type"),
+        "expires_at": payload.get("expires_at"),
+        "max_pcs": payload.get("max_pcs"),
+        "activations": len(payload.get("activations", [])),
+    }
+
+
+# ============== ADMIN AUTH ==============
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@api_router.post("/admin/login")
+async def admin_login(req: AdminLoginRequest):
+    if not verify_admin_credentials(req.username, req.password):
+        raise HTTPException(401, "Credenciais inválidas.")
+    return {"token": make_jwt(req.username), "username": req.username}
+
+
+@api_router.get("/admin/me")
+async def admin_me(user: str = Depends(require_admin)):
+    return {"username": user}
+
+
+# ============== ADMIN KEYS CRUD ==============
+@api_router.get("/admin/dashboard")
+async def admin_dashboard(_: str = Depends(require_admin)):
+    return await dashboard_stats()
+
+
+@api_router.get("/admin/keys")
+async def admin_list_keys(_: str = Depends(require_admin), skip: int = 0, limit: int = 100):
+    return {"keys": await list_licenses(skip=skip, limit=limit)}
+
+
+@api_router.post("/admin/keys/generate")
+async def admin_generate_key(req: GenerateKeyRequest, _: str = Depends(require_admin)):
+    return await create_license(req)
+
+
+@api_router.post("/admin/keys/{key}/revoke")
+async def admin_revoke_key(key: str, _: str = Depends(require_admin)):
+    await revoke_license(key)
+    await discord_notify(f":no_entry: Licença revogada: `{key}`")
+    return {"ok": True}
+
+
+@api_router.delete("/admin/keys/{key}")
+async def admin_delete_key(key: str, _: str = Depends(require_admin)):
+    await delete_license(key)
+    return {"ok": True}
+
+
+@api_router.get("/admin/keys/{key}")
+async def admin_get_key(key: str, _: str = Depends(require_admin)):
+    db = get_db()
+    doc = await db.licenses.find_one({"key": key}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Key não encontrada.")
+    return _serialize_license(doc)
+
+
+# ============== PUBLIC PRICING + STRIPE CHECKOUT ==============
+@api_router.get("/pricing")
+async def get_pricing():
+    return {"packages": PACKAGES_USD}
+
+
+class CheckoutRequest(BaseModel):
+    package_id: str
+    origin_url: str
+
+
+@api_router.post("/checkout/session")
+async def create_checkout(req: CheckoutRequest, request: Request):
+    if req.package_id not in PACKAGES_USD:
+        raise HTTPException(400, "Pacote inválido.")
+    pkg = PACKAGES_USD[req.package_id]
+    if pkg["price"] <= 0:
+        # Free tier (trial) — generate key immediately
+        lic_req = GenerateKeyRequest(type=pkg["type"], max_pcs=pkg["max_pcs"], notes="trial-self-issued")
+        lic = await create_license(lic_req)
+        await discord_notify(f":gift: Trial gerada: `{lic['key']}`")
+        return {"free": True, "license_key": lic["key"], "type": lic["type"], "expires_at": lic["expires_at"]}
+
+    try:
+        from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
+    except Exception as e:
+        raise HTTPException(500, f"Stripe SDK indisponível: {e}")
+
+    api_key = os.environ.get("STRIPE_API_KEY")
+    if not api_key:
+        raise HTTPException(500, "STRIPE_API_KEY em falta.")
+
+    host_url = str(request.base_url).rstrip("/")
+    webhook_url = f"{host_url}/api/webhook/stripe"
+    sc = StripeCheckout(api_key=api_key, webhook_url=webhook_url)
+
+    origin = req.origin_url.rstrip("/")
+    success_url = f"{origin}/buy?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{origin}/buy"
+
+    cs_req = CheckoutSessionRequest(
+        amount=float(pkg["price"]),
+        currency="usd",
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata={"package_id": req.package_id, "license_type": pkg["type"], "max_pcs": str(pkg["max_pcs"])},
+    )
+    session = await sc.create_checkout_session(cs_req)
+
+    db = get_db()
+    await db.payment_transactions.insert_one({
+        "session_id": session.session_id,
+        "package_id": req.package_id,
+        "amount": pkg["price"],
+        "currency": "usd",
+        "status": "initiated",
+        "payment_status": "pending",
+        "license_key": None,
+        "created_at": now_utc(),
+        "metadata": cs_req.metadata,
+    })
+    return {"url": session.url, "session_id": session.session_id}
+
+
+@api_router.get("/checkout/status/{session_id}")
+async def checkout_status(session_id: str):
+    try:
+        from emergentintegrations.payments.stripe.checkout import StripeCheckout
+    except Exception as e:
+        raise HTTPException(500, f"Stripe SDK indisponível: {e}")
+
+    db = get_db()
+    txn = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not txn:
+        raise HTTPException(404, "Sessão não encontrada.")
+
+    # If already paid + license issued, return the key
+    if txn.get("license_key"):
+        return {"payment_status": "paid", "status": "complete", "license_key": txn["license_key"]}
+
+    sc = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url="")
+    try:
+        status = await sc.get_checkout_status(session_id)
+    except Exception as e:
+        raise HTTPException(500, f"Falha a verificar Stripe: {e}")
+
+    update = {"status": status.status, "payment_status": status.payment_status}
+    license_key = None
+    if status.payment_status == "paid" and not txn.get("license_key"):
+        # Generate license (only once, idempotent via license_key check)
+        meta = status.metadata or txn.get("metadata", {})
+        try:
+            max_pcs = int(meta.get("max_pcs", "1"))
+        except Exception:
+            max_pcs = 1
+        lic_req = GenerateKeyRequest(
+            type=meta.get("license_type", "pro"),
+            max_pcs=max_pcs,
+            notes=f"stripe:{session_id}",
+        )
+        lic = await create_license(lic_req)
+        license_key = lic["key"]
+        update["license_key"] = license_key
+        await discord_notify(
+            f":moneybag: Pagamento Stripe\nKey gerada: `{license_key}`\nValor: ${txn['amount']} USD"
+        )
+    await db.payment_transactions.update_one({"session_id": session_id}, {"$set": update})
+
+    return {
+        "payment_status": status.payment_status,
+        "status": status.status,
+        "license_key": license_key,
+        "amount": status.amount_total / 100 if status.amount_total else txn["amount"],
+    }
+
+
+@api_router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    try:
+        from emergentintegrations.payments.stripe.checkout import StripeCheckout
+    except Exception:
+        return {"received": False}
+    body = await request.body()
+    sig = request.headers.get("Stripe-Signature", "")
+    sc = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url="")
+    try:
+        ev = await sc.handle_webhook(body, sig)
+        logger.info(f"Stripe webhook event: {ev.event_type} session={ev.session_id}")
+    except Exception as e:
+        logger.warning(f"Webhook parse failed: {e}")
+    return {"received": True}
 
 
 app.include_router(api_router)

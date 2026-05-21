@@ -1,49 +1,54 @@
-# PRD — Precision Fix (PC Control Center + Desktop)
+# PRD — VX OTM (Licensed SaaS)
 
-## Original Problem Statement
-Iniciou como "máquina de precision fix" para FiveM. Expandiu para PC Control Center geral + 1-Click AI Profiler + scaffold desktop `.exe`.
+## Status atual: SaaS licensed completo, pronto para Render deployment
 
-## Core Modules
-1. **Home** — overview com cards de cada módulo
-2. **1-Click AI Profiler** — descrição livre → preset + windows + network tweaks automáticos (Claude Sonnet 4.5)
-3. **FiveM Optimizer** (original) — upload citizen.cfg/settings.xml + presets + IA
-4. **Jogos** — configs prontos para 7 jogos (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
-5. **Windows Tweaks** — 14 toggles → script PowerShell descarregável
-6. **Network Tweaks** — 6 toggles → script PowerShell
-7. **AI Diagnose** — sintomas → diagnóstico + ações priorizadas
+## Arquitetura Final
+- **Backend FastAPI** (deploy: Render free + MongoDB Atlas free)
+  - License gate em todos os endpoints feature (X-License-Key + X-HWID)
+  - Admin auth via JWT
+  - Stripe Checkout para vendas automáticas
+  - Discord webhook para notificações
+- **Frontend React** (deploy: Render static)
+  - `/` — app com gate de licença obrigatório
+  - `/#admin` — painel admin (login + dashboard + key CRUD)
+  - LicenseGate modal: ativar chave OU comprar (TRIAL grátis / PRO / 90d / LIFETIME)
+- **Desktop `.exe`** (Tauri via GitHub Actions)
+  - Aponta para o backend Render
+  - Mesma experiência que web
 
-## Architecture
-- **Web**: FastAPI + React + Tailwind + emergentintegrations (Claude Sonnet 4.5)
-- **Desktop** (scaffold em `/app/desktop/`): Tauri + WebView2 + sidecar Python via PyInstaller
-- **Design**: tactical dark — Bebas Neue + JetBrains Mono, obsidian + Volt Blue + Neon Green
+## Licenças
+| Tipo | Preço | Duração | Default PCs |
+|------|-------|---------|-------------|
+| TRIAL | Grátis | 7 dias | 1 |
+| PRO | $9.99 | 30 dias | 3 |
+| 90 DIAS | $19.99 | 90 dias | 3 |
+| LIFETIME | $49.99 | ∞ | 5 |
 
-## Backend endpoints
-- `/api/optimize` — FiveM
-- `/api/profile` — 1-Click AI (NEW)
-- `/api/diagnose` — AI Diagnose
-- `/api/windows/tweaks` + `/api/windows/generate`
-- `/api/network/tweaks` + `/api/network/generate`
-- `/api/games` + `/api/games/{id}`
+## Endpoints
+- Public: `/api/`, `/api/config/status`, `/api/pricing`, `/api/checkout/session`, `/api/checkout/status/{sid}`, `/api/webhook/stripe`
+- Client (license-gated): `/api/license/validate`, `/api/optimize`, `/api/profile`, `/api/diagnose`, `/api/windows/tweaks`, `/api/windows/generate`, `/api/network/tweaks`, `/api/network/generate`, `/api/games`, `/api/games/{id}`
+- Admin (JWT-gated): `/api/admin/login`, `/api/admin/me`, `/api/admin/dashboard`, `/api/admin/keys` (GET/POST/DELETE), `/api/admin/keys/{key}` (GET/DELETE), `/api/admin/keys/{key}/revoke`
 
 ## What's Implemented (2026-01)
-- ✅ Todos os 7 módulos web funcionais
-- ✅ 1-Click AI: detecta tier (low/mid/high), preset, +tweaks com Claude Sonnet 4.5
-- ✅ Botão "Descarregar Pack Completo" no Profiler — gera windows + network .ps1 em batch
-- ✅ Sidebar nav desktop + MobileNav, 7 vistas
-- ✅ 16/16 backend tests + frontend 100% (iteração 2)
-- ✅ Scaffold Tauri desktop: `tauri.conf.json`, `Cargo.toml`, `main.rs` com sidecar Python, README completo com build steps
-- ✅ Code review: hooks dependências resolvidas, keys estáveis em todos os maps
+- ✅ License system (4 tipos, max_pcs configurável, HWID tracking, revoke, expiry)
+- ✅ Admin panel web (login, stats, generate, list, revoke, delete, detail modal com HWIDs)
+- ✅ Stripe Checkout (TRIAL free auto-issue, paid via Stripe session)
+- ✅ Polling de payment status + idempotência (license_key gerada 1x por session)
+- ✅ Discord webhook (ativação, revogação, pagamento)
+- ✅ Gate em todos os endpoints feature
+- ✅ Frontend reescrito com axios interceptor para X-License-Key/X-HWID
+- ✅ Render deployment config (`render.yaml`)
+- ✅ Guia LICENSING.md com passos completos
+- ✅ Tudo testado end-to-end via Playwright (gate → trial → app desbloqueada → admin login → dashboard)
 
-## Backlog (P1/P2)
-- P1: Compilar e testar `.exe` real (precisa Rust toolchain — instruções em `/app/desktop/README.md`)
-- P1: Ícones .ico/.png para o instalador Tauri
-- P1: Rate limit em endpoints AI (`/profile`, `/diagnose`)
-- P2: Auto-updater Tauri
-- P2: Code-signing do `.exe` para evitar SmartScreen
-- P2: Mais jogos (R6, Overwatch, Rocket League)
-- P2: Histórico de optimizações por sessão (MongoDB)
-- P2: Sistema de "Revert" — gera script undo via Restore Point
+## Backlog
+- P1: Stripe webhook signature verification estrita
+- P1: Heartbeat client → atualiza last_seen sem precisar de ações
+- P2: Email automático com a chave ao cliente (SendGrid integration)
+- P2: Stripe products fixos (price IDs) em vez de amount custom
+- P2: Refresh tokens admin (atualmente JWT 7d)
+- P2: HWID real via Tauri Rust command (lê MachineGuid registry)
+- P2: Telegram/Discord support button no client app
 
-## Next Tasks
-- Aguardar feedback após compilação do `.exe` local
-- Adicionar ícones e branding para o instalador
+## Como deployar
+Ver `/app/LICENSING.md` — guia step-by-step.

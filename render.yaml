@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: vx-otm-backend
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: MONGO_URL
+        sync: false  # configura no dashboard com a URI do MongoDB Atlas
+      - key: DB_NAME
+        value: vxotm
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: EMERGENT_LLM_KEY
+        sync: false  # cola a tua key no dashboard Render
+      - key: STRIPE_API_KEY
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false  # define uma password forte no dashboard
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DISCORD_WEBHOOK_URL
+        sync: false  # opcional
+
+  - type: web
+    name: vx-otm-frontend
+    runtime: static
+    plan: free
+    rootDir: frontend
+    buildCommand: yarn install && yarn build
+    staticPublishPath: ./build
+    envVars:
+      - key: REACT_APP_BACKEND_URL
+        sync: false  # cola o URL do backend Render aqui
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
