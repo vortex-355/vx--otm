@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef } from "react";
 import "@/App.css";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
@@ -145,7 +145,7 @@ function ResultsTable({ tweaks }) {
         </thead>
         <tbody>
           {tweaks.map((t, i) => (
-            <tr key={i} data-testid={`tweak-row-${i}`}>
+            <tr key={`${t.setting}-${t.category}-${i}`} data-testid={`tweak-row-${i}`}>
               <td className="text-[#666]">{String(i + 1).padStart(2, "0")}</td>
               <td className="text-white">{t.setting}</td>
               <td className="pf-before">{t.before || "—"}</td>
@@ -174,12 +174,12 @@ function App() {
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef(null);
 
-  const onPick = useCallback((f) => {
+  const onPick = (f) => {
     if (!f) return;
     setError("");
     setResult(null);
     setFile(f);
-  }, []);
+  };
 
   const onDrop = (e) => {
     e.preventDefault();

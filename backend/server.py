@@ -296,6 +296,10 @@ async def optimize(
 
     file_type = detect_file_type(file.filename, content)
 
+    # Initialize defaults so downstream usage is always safe
+    optimized: str = content
+    tweaks: List[Tweak] = []
+
     if file_type in ("gtav_xml", "settings_xml"):
         optimized, tweaks = optimize_xml(content, preset)
     elif file_type == "citizen_cfg":
