@@ -185,35 +185,46 @@ async def dashboard_stats() -> Dict[str, Any]:
             if isinstance(r.get(k), datetime):
                 r[k] = r[k].isoformat()
     by_type = {}
-    async for doc in db.licenses.aggregate([{"$group": {"_id": "$type", "n": {"$sum": 1}}}]):
-        by_type[doc["_id"]] = doc["n"]
+    async for doc in db.licenses.aggregate([{"$group": {"_id": "$label", "n": {"$sum": 1}}}]):
+        by_type[doc["_id"] or "CUSTOM"] = doc["n"]
+    # Revenue stats
+    revenue = 0.0
+    async for doc in db.licenses.aggregate([{"$group": {"_id": None, "total": {"$sum": "$price_usd"}}}]):
+        revenue = float(doc.get("total", 0) or 0)
     return {
         "total": total, "active": active, "revoked": revoked, "expired": expired,
-        "by_type": by_type, "recent_activations": recent,
+        "by_type": by_type, "recent_activations": recent, "revenue_usd": revenue,
     }
 
 
 class GenerateKeyRequest(BaseModel):
-    type: str = Field(..., description="trial|pro|ninety|lifetime")
-    max_pcs: Optional[int] = Field(None, description="If null uses default for type")
+    label: str = Field("CUSTOM", description="Display label e.g. TRIAL, PRO, CUSTOM 45D")
+    duration_days: Optional[int] = Field(None, description="None = lifetime")
+    max_pcs: int = Field(1, ge=1, le=100)
+    price_usd: float = Field(0.0, ge=0)
     notes: str = ""
 
 
 async def create_license(req: GenerateKeyRequest) -> Dict[str, Any]:
-    if req.type not in LICENSE_TYPES:
-        raise HTTPException(400, "Tipo inválido.")
-    cfg = LICENSE_TYPES[req.type]
+    if req.duration_days is not None and req.duration_days < 1:
+        raise HTTPException(400, "duration_days deve ser >= 1 ou None (lifetime).")
     key = gen_license_key()
+    expires_at = None
+    if req.duration_days:
+        expires_at = now_utc() + timedelta(days=req.duration_days)
     doc = {
         "key": key,
-        "type": req.type,
-        "max_pcs": req.max_pcs or cfg["default_pcs"],
+        "label": req.label.upper().strip() or "CUSTOM",
+        "duration_days": req.duration_days,
+        "max_pcs": req.max_pcs,
+        "price_usd": req.price_usd,
         "created_at": now_utc(),
-        "expires_at": expires_for(req.type),
+        "expires_at": expires_at,
         "revoked": False,
         "notes": req.notes,
         "activations": [],
-        "source": "manual",
+        # Backwards-compat field
+        "type": req.label.lower().strip() or "custom",
     }
     db = get_db()
     await db.licenses.insert_one(dict(doc))

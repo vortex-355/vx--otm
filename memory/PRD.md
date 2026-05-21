@@ -1,54 +1,58 @@
-# PRD — VX OTM (Licensed SaaS)
+# PRD — VX OTM (Manual License Distribution)
 
-## Status atual: SaaS licensed completo, pronto para Render deployment
+## Status atual: Sistema 100% manual de licenças, sem Stripe/preços no cliente
 
-## Arquitetura Final
-- **Backend FastAPI** (deploy: Render free + MongoDB Atlas free)
-  - License gate em todos os endpoints feature (X-License-Key + X-HWID)
-  - Admin auth via JWT
-  - Stripe Checkout para vendas automáticas
-  - Discord webhook para notificações
-- **Frontend React** (deploy: Render static)
-  - `/` — app com gate de licença obrigatório
-  - `/#admin` — painel admin (login + dashboard + key CRUD)
-  - LicenseGate modal: ativar chave OU comprar (TRIAL grátis / PRO / 90d / LIFETIME)
-- **Desktop `.exe`** (Tauri via GitHub Actions)
-  - Aponta para o backend Render
-  - Mesma experiência que web
+## Mudanças nesta iteração (importante!)
+- ❌ **Removido**: Stripe checkout do cliente, endpoints `/pricing`, `/checkout/*`, `/webhook/stripe`
+- ❌ **Removido**: Tab "COMPRAR / TRIAL" do License Gate
+- ✅ **Cliente**: apenas tem campo "ATIVAR CHAVE" — sem opções de compra
+- ✅ **Admin**: gera chaves com inputs totalmente custom (label, duration_days, max_pcs, price_usd, notes)
+- ✅ **Presets rápidos**: 4 botões (TRIAL/PRO/90 DIAS/LIFETIME) preenchem inputs mas tudo é editável
+- ✅ **Nova stat**: revenue_usd (soma de price_usd de todas as keys geradas)
+- ✅ **Tabela admin**: nova coluna PREÇO ($)
 
-## Licenças
-| Tipo | Preço | Duração | Default PCs |
-|------|-------|---------|-------------|
-| TRIAL | Grátis | 7 dias | 1 |
-| PRO | $9.99 | 30 dias | 3 |
-| 90 DIAS | $19.99 | 90 dias | 3 |
-| LIFETIME | $49.99 | ∞ | 5 |
+## Como funciona o fluxo de vendas (manual)
+1. Tu vendes a chave via Discord / WhatsApp / Instagram / etc.
+2. Cobras como quiseres (transferência bancária, MB Way, PayPal, crypto, etc.)
+3. Vais a `/#admin` → "GERAR" → defines label/dias/PCs/preço/notas → recebes a chave
+4. Envias a chave ao cliente
+5. Cliente cola em "ATIVAR CHAVE" → app desbloqueia
+6. Tu vês as ativações em real-time no dashboard
+
+## Modelo de dados de licença
+```json
+{
+  "key": "VXO-XXXX-XXXX-XXXX",
+  "label": "CUSTOM 45D",          // display string
+  "duration_days": 45,             // null = lifetime
+  "max_pcs": 2,
+  "price_usd": 15.50,              // tracking de receita
+  "notes": "Discord: user#1234",
+  "expires_at": "...",             // calculado automaticamente
+  "activations": [{ hwid, first_seen, last_seen, ip }],
+  "revoked": false
+}
+```
 
 ## Endpoints
-- Public: `/api/`, `/api/config/status`, `/api/pricing`, `/api/checkout/session`, `/api/checkout/status/{sid}`, `/api/webhook/stripe`
-- Client (license-gated): `/api/license/validate`, `/api/optimize`, `/api/profile`, `/api/diagnose`, `/api/windows/tweaks`, `/api/windows/generate`, `/api/network/tweaks`, `/api/network/generate`, `/api/games`, `/api/games/{id}`
-- Admin (JWT-gated): `/api/admin/login`, `/api/admin/me`, `/api/admin/dashboard`, `/api/admin/keys` (GET/POST/DELETE), `/api/admin/keys/{key}` (GET/DELETE), `/api/admin/keys/{key}/revoke`
+- **Client (license-gated)**: `/api/license/validate`, `/api/optimize`, `/api/profile`, `/api/diagnose`, `/api/windows/*`, `/api/network/*`, `/api/games/*`
+- **Admin (JWT-gated)**: `/api/admin/login`, `/api/admin/me`, `/api/admin/dashboard`, `/api/admin/keys` (GET/POST), `/api/admin/keys/{key}` (GET/DELETE), `/api/admin/keys/{key}/revoke`
+- **Removed**: `/api/pricing`, `/api/checkout/*`, `/api/webhook/stripe`
 
-## What's Implemented (2026-01)
-- ✅ License system (4 tipos, max_pcs configurável, HWID tracking, revoke, expiry)
-- ✅ Admin panel web (login, stats, generate, list, revoke, delete, detail modal com HWIDs)
-- ✅ Stripe Checkout (TRIAL free auto-issue, paid via Stripe session)
-- ✅ Polling de payment status + idempotência (license_key gerada 1x por session)
-- ✅ Discord webhook (ativação, revogação, pagamento)
+## What's Implemented
+- ✅ License system (custom duration/PCs/price/label, HWID tracking, revoke, expiry)
+- ✅ Admin panel web (login JWT, dashboard com stats + revenue, generate, list, revoke, delete, detail modal com HWIDs)
+- ✅ Cliente ULTRA-simples: só "ATIVAR CHAVE"
+- ✅ Discord webhook (ativação, revogação)
 - ✅ Gate em todos os endpoints feature
-- ✅ Frontend reescrito com axios interceptor para X-License-Key/X-HWID
-- ✅ Render deployment config (`render.yaml`)
-- ✅ Guia LICENSING.md com passos completos
-- ✅ Tudo testado end-to-end via Playwright (gate → trial → app desbloqueada → admin login → dashboard)
+- ✅ Render deployment config + LICENSING.md guide
+- ✅ Lint 100% verde (Python + JS)
 
-## Backlog
-- P1: Stripe webhook signature verification estrita
-- P1: Heartbeat client → atualiza last_seen sem precisar de ações
-- P2: Email automático com a chave ao cliente (SendGrid integration)
-- P2: Stripe products fixos (price IDs) em vez de amount custom
-- P2: Refresh tokens admin (atualmente JWT 7d)
-- P2: HWID real via Tauri Rust command (lê MachineGuid registry)
-- P2: Telegram/Discord support button no client app
-
-## Como deployar
-Ver `/app/LICENSING.md` — guia step-by-step.
+## Backlog (P1/P2)
+- P1: HWID real via Tauri Rust (lê MachineGuid registry)
+- P1: Heartbeat endpoint (refresh last_seen sem ações)
+- P2: Bulk export CSV das keys
+- P2: Bulk generate (gerar 10 keys de uma vez)
+- P2: Email/Discord DM automático ao gerar (envia a key)
+- P2: Multi-admin com bcrypt
+- P2: 2FA no admin login

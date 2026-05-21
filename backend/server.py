@@ -540,6 +540,7 @@ async def license_validate(payload: Dict = Depends(validate_license_for_request)
     """Client calls this on startup. Header X-License-Key + X-HWID."""
     return {
         "ok": True,
+        "label": payload.get("label"),
         "type": payload.get("type"),
         "expires_at": payload.get("expires_at"),
         "max_pcs": payload.get("max_pcs"),
@@ -603,137 +604,10 @@ async def admin_get_key(key: str, _: str = Depends(require_admin)):
     return _serialize_license(doc)
 
 
-# ============== PUBLIC PRICING + STRIPE CHECKOUT ==============
-@api_router.get("/pricing")
-async def get_pricing():
-    return {"packages": PACKAGES_USD}
-
-
-class CheckoutRequest(BaseModel):
-    package_id: str
-    origin_url: str
-
-
-@api_router.post("/checkout/session")
-async def create_checkout(req: CheckoutRequest, request: Request):
-    if req.package_id not in PACKAGES_USD:
-        raise HTTPException(400, "Pacote inválido.")
-    pkg = PACKAGES_USD[req.package_id]
-    if pkg["price"] <= 0:
-        # Free tier (trial) — generate key immediately
-        lic_req = GenerateKeyRequest(type=pkg["type"], max_pcs=pkg["max_pcs"], notes="trial-self-issued")
-        lic = await create_license(lic_req)
-        await discord_notify(f":gift: Trial gerada: `{lic['key']}`")
-        return {"free": True, "license_key": lic["key"], "type": lic["type"], "expires_at": lic["expires_at"]}
-
-    try:
-        from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
-    except Exception as e:
-        raise HTTPException(500, f"Stripe SDK indisponível: {e}")
-
-    api_key = os.environ.get("STRIPE_API_KEY")
-    if not api_key:
-        raise HTTPException(500, "STRIPE_API_KEY em falta.")
-
-    host_url = str(request.base_url).rstrip("/")
-    webhook_url = f"{host_url}/api/webhook/stripe"
-    sc = StripeCheckout(api_key=api_key, webhook_url=webhook_url)
-
-    origin = req.origin_url.rstrip("/")
-    success_url = f"{origin}/buy?session_id={{CHECKOUT_SESSION_ID}}"
-    cancel_url = f"{origin}/buy"
-
-    cs_req = CheckoutSessionRequest(
-        amount=float(pkg["price"]),
-        currency="usd",
-        success_url=success_url,
-        cancel_url=cancel_url,
-        metadata={"package_id": req.package_id, "license_type": pkg["type"], "max_pcs": str(pkg["max_pcs"])},
-    )
-    session = await sc.create_checkout_session(cs_req)
-
-    db = get_db()
-    await db.payment_transactions.insert_one({
-        "session_id": session.session_id,
-        "package_id": req.package_id,
-        "amount": pkg["price"],
-        "currency": "usd",
-        "status": "initiated",
-        "payment_status": "pending",
-        "license_key": None,
-        "created_at": now_utc(),
-        "metadata": cs_req.metadata,
-    })
-    return {"url": session.url, "session_id": session.session_id}
-
-
-@api_router.get("/checkout/status/{session_id}")
-async def checkout_status(session_id: str):
-    try:
-        from emergentintegrations.payments.stripe.checkout import StripeCheckout
-    except Exception as e:
-        raise HTTPException(500, f"Stripe SDK indisponível: {e}")
-
-    db = get_db()
-    txn = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
-    if not txn:
-        raise HTTPException(404, "Sessão não encontrada.")
-
-    # If already paid + license issued, return the key
-    if txn.get("license_key"):
-        return {"payment_status": "paid", "status": "complete", "license_key": txn["license_key"]}
-
-    sc = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url="")
-    try:
-        status = await sc.get_checkout_status(session_id)
-    except Exception as e:
-        raise HTTPException(500, f"Falha a verificar Stripe: {e}")
-
-    update = {"status": status.status, "payment_status": status.payment_status}
-    license_key = None
-    if status.payment_status == "paid" and not txn.get("license_key"):
-        # Generate license (only once, idempotent via license_key check)
-        meta = status.metadata or txn.get("metadata", {})
-        try:
-            max_pcs = int(meta.get("max_pcs", "1"))
-        except Exception:
-            max_pcs = 1
-        lic_req = GenerateKeyRequest(
-            type=meta.get("license_type", "pro"),
-            max_pcs=max_pcs,
-            notes=f"stripe:{session_id}",
-        )
-        lic = await create_license(lic_req)
-        license_key = lic["key"]
-        update["license_key"] = license_key
-        await discord_notify(
-            f":moneybag: Pagamento Stripe\nKey gerada: `{license_key}`\nValor: ${txn['amount']} USD"
-        )
-    await db.payment_transactions.update_one({"session_id": session_id}, {"$set": update})
-
-    return {
-        "payment_status": status.payment_status,
-        "status": status.status,
-        "license_key": license_key,
-        "amount": status.amount_total / 100 if status.amount_total else txn["amount"],
-    }
-
-
-@api_router.post("/webhook/stripe")
-async def stripe_webhook(request: Request):
-    try:
-        from emergentintegrations.payments.stripe.checkout import StripeCheckout
-    except Exception:
-        return {"received": False}
-    body = await request.body()
-    sig = request.headers.get("Stripe-Signature", "")
-    sc = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url="")
-    try:
-        ev = await sc.handle_webhook(body, sig)
-        logger.info(f"Stripe webhook event: {ev.event_type} session={ev.session_id}")
-    except Exception as e:
-        logger.warning(f"Webhook parse failed: {e}")
-    return {"received": True}
+# ============== PUBLIC PRICING + STRIPE CHECKOUT REMOVED ==============
+# Pricing/Stripe checkout intentionally removed.
+# Admin manually generates keys with custom duration/price/PCs and
+# sells them through external channels (Discord/WhatsApp/etc).
 
 
 app.include_router(api_router)
