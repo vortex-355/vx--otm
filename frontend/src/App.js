@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   UploadSimple, Cpu, GraphicsCard, Memory, Monitor, Lightning, Target,
   Sparkle, Download, Warning, CheckCircle, ArrowRight, GameController,
-  Wrench, WifiHigh, Brain, ListChecks, House, MagicWand,
+  Wrench, WifiHigh, Brain, ListChecks, House, MagicWand, Key,
 } from "@phosphor-icons/react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -35,8 +35,8 @@ function Sidebar({ active, setActive }) {
           <Lightning size={20} weight="fill" color="#fff" />
         </div>
         <div>
-          <div className="pf-heading text-lg leading-none">PRECISION</div>
-          <div className="pf-heading text-lg leading-none" style={{ color: "#00ff66" }}>FIX</div>
+          <div className="pf-heading text-lg leading-none">VX</div>
+          <div className="pf-heading text-lg leading-none" style={{ color: "#00ff66" }}>OTM</div>
         </div>
       </div>
       <nav className="flex-1 py-4">
@@ -275,6 +275,62 @@ function FiveMView() {
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+// ============ KEY SETUP MODAL ============
+function KeySetupModal({ onDone }) {
+  const [key, setKey] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    if (key.trim().length < 10) { setError("Chave inválida."); return; }
+    setSubmitting(true); setError("");
+    try {
+      await axios.post(`${API}/config/key`, { key: key.trim() });
+      onDone();
+    } catch (e) {
+      setError(e.response?.data?.detail || "Falha a gravar chave.");
+    } finally { setSubmitting(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.92)", backdropFilter: "blur(12px)" }} data-testid="key-modal">
+      <div className="pf-card p-8 max-w-lg w-full" style={{ borderColor: "#00ff66" }}>
+        <div className="flex items-center gap-3 mb-5">
+          <Key size={32} weight="fill" color="#00ff66" />
+          <div>
+            <div className="pf-heading text-2xl">CONFIGURAÇÃO INICIAL</div>
+            <div className="pf-label" style={{ color: "#00ff66" }}>// CHAVE NECESSÁRIA PARA AI</div>
+          </div>
+        </div>
+        <div className="pf-mono text-sm text-[#a0a0a0] mb-5 leading-relaxed">
+          O VX OTM precisa de uma <span className="text-white">Emergent LLM Key</span> para usar os módulos AI (1-Click Profiler + AI Diagnose). Os outros módulos funcionam sem chave.
+        </div>
+        <div className="pf-card p-3 mb-5" style={{ borderColor: "#ffaa00" }}>
+          <div className="pf-mono text-xs text-[#ffaa00] leading-relaxed">
+            ⚠️ <span className="text-white">ATENÇÃO:</span> a chave é gravada localmente em <span className="pf-mono text-[#00ff66]">%APPDATA%\VX OTM\config.json</span> e <span className="text-white">não pode ser alterada</span> depois de definida. Tem a certeza antes de submeter.
+          </div>
+        </div>
+        <div className="pf-label mb-2">EMERGENT LLM KEY</div>
+        <input
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder="sk-emergent-..."
+          className="pf-input mb-4"
+          data-testid="key-modal-input"
+        />
+        {error && <div className="pf-mono text-sm text-[#ff3b30] mb-3">{error}</div>}
+        <button onClick={save} disabled={submitting} className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" data-testid="key-modal-save">
+          <CheckCircle size={18} weight="fill" /> {submitting ? "A GRAVAR..." : "GRAVAR E ARRANCAR"}
+        </button>
+        <div className="pf-mono text-[10px] text-[#666] mt-4 leading-relaxed">
+          A chave é gerada no painel Emergent → Profile → Universal Key. Para suporte, contacta o admin.
+        </div>
+      </div>
     </div>
   );
 }
@@ -652,6 +708,13 @@ function DiagnoseView() {
 // ============ APP ============
 function App() {
   const [active, setActive] = useState("home");
+  const [keyStatus, setKeyStatus] = useState(null); // null=loading, {has_key, locked}
+
+  useEffect(() => {
+    axios.get(`${API}/config/status`).then((r) => setKeyStatus(r.data)).catch(() => setKeyStatus({ has_key: false, locked: false }));
+  }, []);
+
+  const needsKey = keyStatus && !keyStatus.has_key;
 
   const renderView = () => {
     switch (active) {
@@ -668,12 +731,13 @@ function App() {
 
   return (
     <div className="App pf-grain min-h-screen flex flex-col md:flex-row">
+      {needsKey && <KeySetupModal onDone={() => setKeyStatus({ has_key: true, locked: true })} />}
       <Sidebar active={active} setActive={setActive} />
       <main className="flex-1 overflow-x-hidden">
         <MobileNav active={active} setActive={setActive} />
         {renderView()}
         <footer className="border-t border-[#2a2a2a] mt-16 py-6 px-6 text-center pf-label text-[#666]" style={{ fontSize: 10 }}>
-          PRECISION FIX // PC CONTROL CENTER // NÃO AFILIADO COM MICROSOFT, ROCKSTAR, RIOT, VALVE OU CFX.RE
+          VX OTM // PC CONTROL CENTER // NÃO AFILIADO COM MICROSOFT, ROCKSTAR, RIOT, VALVE OU CFX.RE
         </footer>
       </main>
     </div>

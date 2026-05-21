@@ -21,6 +21,35 @@ from optimizer_data import (
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
+
+def get_config_dir() -> Path:
+    """Returns %APPDATA%\\VX OTM on Windows or ~/.config/vx-otm elsewhere."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA", str(Path.home())))
+        return base / "VX OTM"
+    return Path.home() / ".config" / "vx-otm"
+
+
+def get_emergent_key() -> str:
+    """Try env first, then %APPDATA%\\VX OTM\\config.json."""
+    env_key = os.environ.get("EMERGENT_LLM_KEY", "").strip()
+    if env_key:
+        return env_key
+    cfg_path = get_config_dir() / "config.json"
+    if cfg_path.exists():
+        try:
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            return str(data.get("emergent_llm_key", "")).strip()
+        except Exception:
+            return ""
+    return ""
+
+
+def is_key_locked() -> bool:
+    """Once a key is saved in the config file it cannot be replaced from the UI."""
+    return (get_config_dir() / "config.json").exists()
+
+
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
@@ -236,7 +265,7 @@ async def get_ai_recommendations(content_snippet: str, hardware: Dict[str, Any],
         logger.warning(f"emergentintegrations not available: {e}")
         return []
 
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    api_key = get_emergent_key()
     if not api_key:
         return []
 
@@ -279,7 +308,33 @@ async def get_ai_recommendations(content_snippet: str, hardware: Dict[str, Any],
 # ---------------------------- Routes ----------------------------
 @api_router.get("/")
 async def root():
-    return {"service": "Precision Fix — FiveM Optimizer", "status": "online"}
+    return {"service": "VX OTM — PC Control Center", "status": "online"}
+
+
+@api_router.get("/config/status")
+async def config_status():
+    """Returns whether the AI key is configured and whether it is locked (already saved to APPDATA)."""
+    has_key = bool(get_emergent_key())
+    locked = is_key_locked()
+    return {"has_key": has_key, "locked": locked}
+
+
+class KeySetupRequest(BaseModel):
+    key: str
+
+
+@api_router.post("/config/key")
+async def config_set_key(req: KeySetupRequest):
+    """One-shot key setup. Refuses to overwrite an existing key file."""
+    if is_key_locked():
+        raise HTTPException(403, "Chave já configurada. Não pode ser alterada via UI.")
+    if not req.key or len(req.key.strip()) < 10:
+        raise HTTPException(400, "Chave inválida.")
+    cfg_dir = get_config_dir()
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path = cfg_dir / "config.json"
+    cfg_path.write_text(json.dumps({"emergent_llm_key": req.key.strip()}), encoding="utf-8")
+    return {"ok": True, "path": str(cfg_path)}
 
 
 @api_router.post("/optimize", response_model=OptimizeResponse)
@@ -412,9 +467,9 @@ async def ai_profile(req: ProfileRequest):
     except Exception as e:
         raise HTTPException(500, f"IA indisponível: {e}")
 
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    api_key = get_emergent_key()
     if not api_key:
-        raise HTTPException(500, "EMERGENT_LLM_KEY em falta.")
+        raise HTTPException(401, "EMERGENT_LLM_KEY em falta.")
 
     win_ids = [t["id"] for t in list_windows_tweaks()]
     net_ids = [t["id"] for t in list_network_tweaks()]
@@ -459,9 +514,9 @@ async def ai_diagnose(req: DiagnoseRequest):
     except Exception as e:
         raise HTTPException(500, f"IA indisponível: {e}")
 
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    api_key = get_emergent_key()
     if not api_key:
-        raise HTTPException(500, "EMERGENT_LLM_KEY em falta.")
+        raise HTTPException(401, "EMERGENT_LLM_KEY em falta.")
 
     system_msg = (
         "És um técnico especialista em otimização de PCs Windows. O utilizador descreve sintomas e dá hardware. "

@@ -1,8 +1,8 @@
 [package]
-name = "precision-fix"
+name = "vx-otm"
 version = "1.0.0"
-description = "PC Control Center — FiveM + Windows + Network + AI"
-authors = ["Precision Fix"]
+description = "VX OTM — PC Control Center"
+authors = ["VX OTM"]
 edition = "2021"
 
 [build-dependencies]

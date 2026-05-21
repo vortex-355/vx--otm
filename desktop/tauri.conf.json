@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2.0.0",
-  "productName": "Precision Fix",
+  "productName": "VX OTM",
   "version": "1.0.0",
-  "identifier": "com.precisionfix.app",
+  "identifier": "com.vxotm.app",
   "build": {
     "beforeBuildCommand": "cd ../frontend && yarn build",
     "beforeDevCommand": "cd ../frontend && yarn start",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Precision Fix — PC Control Center",
+        "title": "VX OTM — PC Control Center",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
@@ -37,7 +37,7 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/precision-backend"
+      "binaries/vxotm-backend"
     ],
     "windows": {
       "wix": {
@@ -48,7 +48,7 @@
         "installMode": "perMachine"
       }
     },
-    "shortDescription": "FiveM + Windows + Network optimizer with AI",
-    "longDescription": "Precision Fix is a complete PC Control Center: FiveM config optimizer, generic game configs (CS2, Valorant, Fortnite, etc.), Windows tweaks (disable Game Bar, telemetry, bloatware), Network tuning (DNS, Nagle) and AI-powered hardware profiler / diagnoser via Claude Sonnet 4.5."
+    "shortDescription": "VX OTM — FiveM + Windows + Network optimizer with AI",
+    "longDescription": "VX OTM is a complete PC Control Center: FiveM config optimizer, generic game configs (CS2, Valorant, Fortnite, etc.), Windows tweaks (disable Game Bar, telemetry, bloatware), Network tuning (DNS, Nagle) and AI-powered hardware profiler / diagnoser via Claude Sonnet 4.5."
   }
 }

@@ -1,4 +1,4 @@
-// Precision Fix — Tauri main entry point
+// VX OTM — Tauri main entry point
 // Launches the FastAPI sidecar backend and opens the WebView pointing to the React build.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,8 +14,8 @@ fn main() {
             // Spawn the embedded Python FastAPI backend as a sidecar
             let sidecar_command = app
                 .shell()
-                .sidecar("precision-backend")
-                .expect("failed to find precision-backend sidecar");
+                .sidecar("vxotm-backend")
+                .expect("failed to find vxotm-backend sidecar");
 
             let (mut rx, _child) = sidecar_command
                 .spawn()
