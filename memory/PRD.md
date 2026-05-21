@@ -1,46 +1,54 @@
-# PRD — Precision Fix (FiveM Configuration Optimizer)
+# PRD — Precision Fix (PC Control Center)
 
 ## Original Problem Statement
-"se eu te pedir para construires uma maquina de precision fix e mandar para aqui um ficheiro que contem um exemplo tu consegues?"
-
-Clarified: web app to optimize FiveM configuration (graphics, FPS, input lag) — accepts user config files + hardware specs, applies presets and optional AI analysis, returns downloadable optimized config.
+Inicialmente: "máquina de precision fix" para FiveM. Expandiu para **PC Control Center geral** mantendo FiveM como módulo.
 
 ## User Personas
-- **FiveM RP Player** — wants smooth gameplay on average hardware (Low-end PC preset)
-- **Competitive FiveM player** — wants max FPS / min input lag (Competitive preset)
+- Gamer FiveM (módulo original)
+- Gamer geral (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
+- User Windows preocupado com performance / bloatware / Game Bar
+- User com problemas de rede que quer DNS/latência otimizados
+- User confuso que quer "porque é que o meu PC está lento?" → AI Diagnose
 
-## Core Requirements (static)
-1. Upload `citizen.cfg`, `settings.xml`, or `GTAVConfig.xml`
-2. Hardware form (CPU, GPU, RAM, refresh rate)
-3. Two presets: Low-end PC, Competitive (max FPS / min input lag)
-4. Optional AI-powered personalized recommendations (Claude Sonnet 4.5 via Emergent LLM Key)
-5. Before/after comparison with explanations per tweak
-6. Download optimized file
+## Core Requirements
+1. Otimizador FiveM original (upload + presets + AI)
+2. Configs prontas para 7 jogos populares
+3. Gerador de scripts PowerShell para Windows tweaks (14 opções)
+4. Gerador de scripts PowerShell para Network tweaks (6 opções)
+5. AI Diagnose (sintomas → soluções) via Claude Sonnet 4.5
+6. Sidebar Control Center com navegação entre módulos
 
 ## Architecture
 - **Backend**: FastAPI + emergentintegrations (Claude Sonnet 4.5)
-- **Frontend**: React + Tailwind + framer-motion + @phosphor-icons/react
-- **Design**: Tactical/Performance Pro aesthetic — Bebas Neue + JetBrains Mono, obsidian background, Volt Blue (#007aff) + Neon Green (#00ff66) accents
+  - `/api/optimize` — FiveM (existente)
+  - `/api/windows/tweaks` + `/api/windows/generate`
+  - `/api/network/tweaks` + `/api/network/generate`
+  - `/api/games` + `/api/games/{id}`
+  - `/api/diagnose`
+- **Frontend**: React SPA com sidebar + 6 vistas (Home, FiveM, Games, Windows, Network, Diagnose)
+- **Design**: Tactical/dark — Bebas Neue + JetBrains Mono, obsidian/Volt Blue/Neon Green
 
 ## What's Implemented (2026-01)
-- `POST /api/optimize` — XML and CFG parsers, rule-based presets, optional AI layer, summary
-- `POST /api/download` — content download endpoint
-- Full React UI: hero, upload zone (drag/drop), hardware form, preset cards, AI toggle, results table, download button
-- Auto-detection of file type (XML vs CFG)
-- Auto-injection of missing recommended cfg keys
-- Real Claude Sonnet 4.5 AI integration returning structured JSON recommendations
-- 100% test pass (backend + frontend E2E)
+- ✅ Módulo FiveM (original) — 100% testado
+- ✅ Módulo Games — 7 jogos (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
+- ✅ Módulo Windows — 14 tweaks (Game Bar, Game DVR, Game Mode, Ultimate Performance, Visual Effects, Transparency, Telemetry, Cortana, Background Apps, Startup Bloat, Bloatware, Fullscreen Opt, Mouse Accel, Clear Temp)
+- ✅ Módulo Network — 6 tweaks (Cloudflare DNS, anti-Nagle, throttling, TCP autotuning, flush DNS, LSO)
+- ✅ Módulo AI Diagnose — Claude Sonnet 4.5 com diagnosis + root_causes + actions
+- ✅ Geração de scripts PowerShell prontos a correr com header de segurança + restore point
+- ✅ Sidebar navigation desktop + MobileNav
+- ✅ 16/16 testes backend + frontend 100%
 
 ## Backlog (P1/P2)
-- P1: File-size cap (1MB) on upload
-- P1: Replace `(str, List[Tweak])` return annotations with `Tuple[...]`
-- P2: Save optimization history per session (MongoDB)
-- P2: Custom preset editor / sliders for advanced users
-- P2: Share-able optimization report URL
-- P2: Support more FiveM client configs (`server.cfg`, `mods/update`)
-- P2: Multi-file batch optimization
+- P1: File-size cap (1MB) em uploads
+- P1: Rate limit em `/diagnose` (LLM cost vector)
+- P1: Frontend timeout/skeleton para diagnose (15-30s blocking call)
+- P2: Adicionar mais jogos (Rainbow Six, Overwatch, Rocket League, GTA5 singleplayer)
+- P2: Empacotar como app desktop (.exe via Tauri/Electron) para execução direta no PC
+- P2: Histórico de optimizações por sessão (MongoDB)
+- P2: Botão "Reverter" — gerar script de undo a partir de System Restore Point
+- P2: Página pública de leaderboard de ganhos de FPS
+- P2: Refactor de complexidade (extrair hooks/componentes)
 
 ## Next Tasks
-- Await user feedback after sending example file
-- Add file-size validation
-- Optionally expand preset library (Balanced, Cinematic/RP)
+- Aguardar feedback do utilizador após teste do novo Control Center
+- Considerar opção de empacotamento .exe se utilizador pedir
