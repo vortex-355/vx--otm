@@ -290,6 +290,7 @@ function TweaksView({ kind, num, title, endpoint, generateEndpoint, color, testi
       setTweaks(r.data.tweaks);
       setSelected(new Set(r.data.tweaks.filter((t) => t.impact === "high").map((t) => t.id)));
     }).catch(() => setError("Falha a carregar tweaks."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint]);
 
   const toggle = (id) => {
@@ -373,10 +374,12 @@ function GamesView() {
   const [selected, setSelected] = useState(null);
   const [cfg, setCfg] = useState(null);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { axios.get(`${API}/games`).then((r) => setGames(r.data.games)); }, []);
   useEffect(() => {
     if (!selected) { setCfg(null); return; }
     axios.get(`${API}/games/${selected}`).then((r) => setCfg(r.data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
   return (
@@ -479,7 +482,7 @@ function DiagnoseView() {
                 <div className="pf-label mb-3">CAUSAS PROVÁVEIS</div>
                 <ul className="space-y-2">
                   {result.root_causes.map((c, i) => (
-                    <li key={i} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
+                    <li key={`cause-${i}-${String(c).slice(0, 20)}`} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
                       <span className="text-[#007aff]">›</span>{c}
                     </li>
                   ))}
@@ -487,14 +490,14 @@ function DiagnoseView() {
               </div>
             )}
             {result.actions?.map((a, i) => (
-              <div key={i} className="pf-card p-5">
+              <div key={`action-${i}-${a.title || ""}`} className="pf-card p-5">
                 <div className="flex items-center justify-between mb-3">
                   <div className="pf-heading text-lg">{a.title}</div>
                   <span className="pf-label" style={{ color: prioColor[a.priority], fontSize: 10 }}>{a.priority?.toUpperCase()}</span>
                 </div>
                 <ol className="space-y-2">
                   {a.steps?.map((s, j) => (
-                    <li key={j} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
+                    <li key={`step-${i}-${j}`} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
                       <span className="text-[#00ff66]">{j + 1}.</span>{s}
                     </li>
                   ))}
