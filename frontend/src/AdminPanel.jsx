@@ -202,7 +202,7 @@ function Dashboard() {
     ]);
     setStats(s); setKeys(k);
   };
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const logout = () => { clearAdminToken(); window.location.reload(); };
 

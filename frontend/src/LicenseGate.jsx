@@ -7,7 +7,7 @@ export default function LicenseGate({ onUnlock }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => { getOrCreateHWID(); }, []);
+  useEffect(() => { getOrCreateHWID(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activate = async () => {
     if (keyInput.trim().length < 10) { setError("Chave inválida."); return; }

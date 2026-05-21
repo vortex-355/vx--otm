@@ -718,7 +718,7 @@ function App() {
     const onHash = () => setRoute(window.location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (route === "#admin") return; // skip license check on admin route
@@ -727,6 +727,7 @@ function App() {
     apiClient.post("/license/validate")
       .then(() => setLicValid(true))
       .catch(() => { clearLicense(); setLicValid(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
   // Admin route — totally separate
