@@ -400,6 +400,57 @@ class DiagnoseRequest(BaseModel):
     os: str = "Windows 11"
 
 
+class ProfileRequest(BaseModel):
+    description: str  # free-text hardware + usage description
+
+
+@api_router.post("/profile")
+async def ai_profile(req: ProfileRequest):
+    """Use Claude Sonnet 4.5 to recommend a complete 1-click optimization profile."""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except Exception as e:
+        raise HTTPException(500, f"IA indisponível: {e}")
+
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(500, "EMERGENT_LLM_KEY em falta.")
+
+    win_ids = [t["id"] for t in list_windows_tweaks()]
+    net_ids = [t["id"] for t in list_network_tweaks()]
+
+    system_msg = (
+        "És um especialista em otimização de PC Windows para gaming. "
+        "O utilizador descreve hardware e uso. Tu recomendas uma configuração 1-click. "
+        "Devolves APENAS JSON válido (sem markdown) no formato: "
+        '{"preset":"low_end|competitive","windows_tweak_ids":[...],"network_tweak_ids":[...],"summary":"breve em português","detected_tier":"low|mid|high"}. '
+        f"Lista de windows_tweak_ids VÁLIDOS: {win_ids}. "
+        f"Lista de network_tweak_ids VÁLIDOS: {net_ids}. "
+        "Escolhe agressivamente para PCs fracos; mais conservador em PCs high-end."
+    )
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"profile-{os.urandom(4).hex()}",
+        system_message=system_msg,
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+
+    try:
+        response = await chat.send_message(UserMessage(text=f"DESCRIÇÃO: {req.description}\n\nDevolve só o JSON."))
+        text = str(response).strip()
+        text = re.sub(r"^```(?:json)?", "", text).strip()
+        text = re.sub(r"```$", "", text).strip()
+        data = json.loads(text)
+        # Sanitize against valid ids
+        data["windows_tweak_ids"] = [i for i in data.get("windows_tweak_ids", []) if i in win_ids]
+        data["network_tweak_ids"] = [i for i in data.get("network_tweak_ids", []) if i in net_ids]
+        if data.get("preset") not in ("low_end", "competitive"):
+            data["preset"] = "competitive"
+        return data
+    except Exception as e:
+        logger.warning(f"Profile AI failed: {e}")
+        raise HTTPException(500, "Falha no profiler IA.")
+
+
 @api_router.post("/diagnose")
 async def ai_diagnose(req: DiagnoseRequest):
     """Use Claude Sonnet 4.5 to diagnose PC issues from symptoms."""

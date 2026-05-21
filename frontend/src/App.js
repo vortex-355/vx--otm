@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   UploadSimple, Cpu, GraphicsCard, Memory, Monitor, Lightning, Target,
   Sparkle, Download, Warning, CheckCircle, ArrowRight, GameController,
-  Wrench, WifiHigh, Brain, ListChecks, House,
+  Wrench, WifiHigh, Brain, ListChecks, House, MagicWand,
 } from "@phosphor-icons/react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -13,6 +13,7 @@ const API = `${BACKEND_URL}/api`;
 
 const NAV = [
   { id: "home", label: "INÍCIO", icon: House },
+  { id: "profiler", label: "1-CLICK AI", icon: MagicWand },
   { id: "fivem", label: "FIVEM", icon: Lightning },
   { id: "games", label: "JOGOS", icon: GameController },
   { id: "windows", label: "WINDOWS", icon: Wrench },
@@ -112,11 +113,12 @@ function downloadText(content, filename) {
 // ============ HOME ============
 function HomeView({ setActive }) {
   const cards = [
+    { id: "profiler", title: "1-CLICK AI", desc: "Descreve o teu PC em texto livre → IA escolhe tudo por ti.", color: "#ff00aa", icon: MagicWand },
     { id: "fivem", title: "FIVEM", desc: "Otimiza citizen.cfg / settings.xml.", color: "#007aff", icon: Lightning },
     { id: "games", title: "JOGOS", desc: "Configs para CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft.", color: "#00ff66", icon: GameController },
     { id: "windows", title: "WINDOWS", desc: "Desativa Game Bar, telemetria, bloatware. Gera .ps1 pronto a correr.", color: "#ff3b30", icon: Wrench },
     { id: "network", title: "NETWORK", desc: "DNS Cloudflare, anti-Nagle, throttling off.", color: "#ffaa00", icon: WifiHigh },
-    { id: "diagnose", title: "AI DIAGNOSE", desc: "Descreve sintomas → diagnóstico Claude Sonnet 4.5.", color: "#ff00aa", icon: Brain },
+    { id: "diagnose", title: "AI DIAGNOSE", desc: "Descreve sintomas → diagnóstico Claude Sonnet 4.5.", color: "#a855f7", icon: Brain },
   ];
   return (
     <div data-testid="home-view">
@@ -269,6 +271,142 @@ function FiveMView() {
             </div>
             <button className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" onClick={() => downloadText(result.optimized_content, `precision-fix.${result.file_type === "citizen_cfg" ? "cfg" : "xml"}`)} data-testid="fivem-download-btn">
               <Download size={18} weight="bold" /> DOWNLOAD CONFIG OTIMIZADA
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ============ PROFILER (1-CLICK AI) ============
+function ProfilerView({ goTo }) {
+  const [desc, setDesc] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [winLabels, setWinLabels] = useState({});
+  const [netLabels, setNetLabels] = useState({});
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    axios.get(`${API}/windows/tweaks`).then((r) => {
+      const map = {};
+      r.data.tweaks.forEach((t) => { map[t.id] = t.label; });
+      setWinLabels(map);
+    });
+    axios.get(`${API}/network/tweaks`).then((r) => {
+      const map = {};
+      r.data.tweaks.forEach((t) => { map[t.id] = t.label; });
+      setNetLabels(map);
+    });
+  }, []);
+
+  const run = async () => {
+    if (desc.length < 15) { setError("Descreve melhor o teu PC e uso (mínimo 15 chars)."); return; }
+    setLoading(true); setError(""); setResult(null);
+    try {
+      const { data } = await axios.post(`${API}/profile`, { description: desc }, { timeout: 90000 });
+      setResult(data);
+    } catch (e) { setError("Falha no profiler IA."); }
+    finally { setLoading(false); }
+  };
+
+  const downloadFullPack = async () => {
+    if (!result) return;
+    setDownloading(true);
+    try {
+      const reqs = [];
+      if (result.windows_tweak_ids?.length) {
+        reqs.push(axios.post(`${API}/windows/generate`, { tweak_ids: result.windows_tweak_ids }));
+      }
+      if (result.network_tweak_ids?.length) {
+        reqs.push(axios.post(`${API}/network/generate`, { tweak_ids: result.network_tweak_ids }));
+      }
+      const responses = await Promise.all(reqs);
+      responses.forEach((r) => downloadText(r.data.script, r.data.filename));
+    } catch (e) { setError("Falha a gerar scripts."); }
+    finally { setDownloading(false); }
+  };
+
+  const tierColor = { low: "#ff3b30", mid: "#ffaa00", high: "#00ff66" };
+
+  return (
+    <div className="px-6 py-8 max-w-4xl" data-testid="profiler-view">
+      <SectionTitle num="00" title="1-CLICK AI OPTIMIZER" sub="Descreve o teu PC e uso em texto livre. A IA escolhe preset + Windows tweaks + Network tweaks automaticamente." />
+
+      <div className="pf-card p-5 mb-4">
+        <div className="pf-label mb-2">DESCRIÇÃO DO TEU PC + USO</div>
+        <textarea
+          value={desc} onChange={(e) => setDesc(e.target.value)}
+          placeholder="Ex: Tenho um portátil Acer Nitro 5 com Ryzen 5 4600H, GTX 1650 e 16GB RAM. Jogo CS2, Valorant e FiveM. Quero o máximo de FPS e não me importo de perder qualidade gráfica."
+          className="pf-input w-full" rows={5} data-testid="profiler-desc"
+        />
+      </div>
+
+      {error && <div className="pf-card p-3 mb-4" style={{ borderColor: "#ff3b30" }}><span className="pf-mono text-sm text-[#ff3b30]">{error}</span></div>}
+
+      <button onClick={run} disabled={loading} className="pf-btn pf-btn-primary w-full flex items-center justify-center gap-3" data-testid="profiler-run-btn">
+        <MagicWand size={18} weight="fill" /> {loading ? "A ANALISAR..." : "ANALISAR E RECOMENDAR"}
+      </button>
+
+      <AnimatePresence>
+        {result && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-6 space-y-4" data-testid="profiler-result">
+            <div className="pf-card p-5">
+              <div className="flex items-center justify-between mb-3">
+                <div className="pf-label" style={{ color: "#00ff66" }}>// RECOMENDAÇÃO IA</div>
+                {result.detected_tier && (
+                  <span className="pf-label" style={{ color: tierColor[result.detected_tier], fontSize: 10 }}>
+                    TIER: {result.detected_tier.toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <div className="pf-mono text-sm mb-4">{result.summary}</div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="pf-card p-3" style={{ borderColor: "#007aff" }}>
+                  <div className="pf-label mb-1">PRESET FIVEM</div>
+                  <div className="pf-heading text-xl">{result.preset?.replace("_", " ").toUpperCase()}</div>
+                </div>
+                <div className="pf-card p-3" style={{ borderColor: "#ff3b30" }}>
+                  <div className="pf-label mb-1">WINDOWS TWEAKS</div>
+                  <div className="pf-heading text-xl" style={{ color: "#ff3b30" }}>{result.windows_tweak_ids?.length || 0}</div>
+                </div>
+                <div className="pf-card p-3" style={{ borderColor: "#ffaa00" }}>
+                  <div className="pf-label mb-1">NETWORK TWEAKS</div>
+                  <div className="pf-heading text-xl" style={{ color: "#ffaa00" }}>{result.network_tweak_ids?.length || 0}</div>
+                </div>
+              </div>
+            </div>
+
+            {result.windows_tweak_ids?.length > 0 && (
+              <div className="pf-card p-5">
+                <div className="pf-label mb-3" style={{ color: "#ff3b30" }}>WINDOWS — A APLICAR</div>
+                <ul className="space-y-1">
+                  {result.windows_tweak_ids.map((id) => (
+                    <li key={`w-${id}`} className="pf-mono text-xs text-[#a0a0a0] flex items-center gap-2">
+                      <CheckCircle size={12} weight="fill" color="#00ff66" />{winLabels[id] || id}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {result.network_tweak_ids?.length > 0 && (
+              <div className="pf-card p-5">
+                <div className="pf-label mb-3" style={{ color: "#ffaa00" }}>NETWORK — A APLICAR</div>
+                <ul className="space-y-1">
+                  {result.network_tweak_ids.map((id) => (
+                    <li key={`n-${id}`} className="pf-mono text-xs text-[#a0a0a0] flex items-center gap-2">
+                      <CheckCircle size={12} weight="fill" color="#00ff66" />{netLabels[id] || id}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <button onClick={downloadFullPack} disabled={downloading} className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" data-testid="profiler-download-pack">
+              <Download size={18} weight="bold" /> {downloading ? "A GERAR..." : "DESCARREGAR PACK COMPLETO (.PS1)"}
             </button>
           </motion.div>
         )}
@@ -518,6 +656,7 @@ function App() {
   const renderView = () => {
     switch (active) {
       case "home": return <HomeView setActive={setActive} />;
+      case "profiler": return <ProfilerView goTo={setActive} />;
       case "fivem": return <FiveMView />;
       case "games": return <GamesView />;
       case "windows": return <TweaksView kind="windows" num="03" title="WINDOWS TWEAKS" endpoint="/windows/tweaks" generateEndpoint="/windows/generate" color="#007aff" testidPrefix="win" />;

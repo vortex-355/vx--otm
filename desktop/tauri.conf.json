@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2.0.0",
+  "productName": "Precision Fix",
+  "version": "1.0.0",
+  "identifier": "com.precisionfix.app",
+  "build": {
+    "beforeBuildCommand": "cd ../frontend && yarn build",
+    "beforeDevCommand": "cd ../frontend && yarn start",
+    "devUrl": "http://localhost:3000",
+    "frontendDist": "../frontend/build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Precision Fix — PC Control Center",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true,
+        "transparent": false,
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/precision-backend"
+    ],
+    "windows": {
+      "wix": {
+        "language": ["en-US", "pt-PT"]
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "perMachine"
+      }
+    },
+    "shortDescription": "FiveM + Windows + Network optimizer with AI",
+    "longDescription": "Precision Fix is a complete PC Control Center: FiveM config optimizer, generic game configs (CS2, Valorant, Fortnite, etc.), Windows tweaks (disable Game Bar, telemetry, bloatware), Network tuning (DNS, Nagle) and AI-powered hardware profiler / diagnoser via Claude Sonnet 4.5."
+  }
+}

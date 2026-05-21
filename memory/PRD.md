@@ -1,54 +1,49 @@
-# PRD — Precision Fix (PC Control Center)
+# PRD — Precision Fix (PC Control Center + Desktop)
 
 ## Original Problem Statement
-Inicialmente: "máquina de precision fix" para FiveM. Expandiu para **PC Control Center geral** mantendo FiveM como módulo.
+Iniciou como "máquina de precision fix" para FiveM. Expandiu para PC Control Center geral + 1-Click AI Profiler + scaffold desktop `.exe`.
 
-## User Personas
-- Gamer FiveM (módulo original)
-- Gamer geral (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
-- User Windows preocupado com performance / bloatware / Game Bar
-- User com problemas de rede que quer DNS/latência otimizados
-- User confuso que quer "porque é que o meu PC está lento?" → AI Diagnose
-
-## Core Requirements
-1. Otimizador FiveM original (upload + presets + AI)
-2. Configs prontas para 7 jogos populares
-3. Gerador de scripts PowerShell para Windows tweaks (14 opções)
-4. Gerador de scripts PowerShell para Network tweaks (6 opções)
-5. AI Diagnose (sintomas → soluções) via Claude Sonnet 4.5
-6. Sidebar Control Center com navegação entre módulos
+## Core Modules
+1. **Home** — overview com cards de cada módulo
+2. **1-Click AI Profiler** — descrição livre → preset + windows + network tweaks automáticos (Claude Sonnet 4.5)
+3. **FiveM Optimizer** (original) — upload citizen.cfg/settings.xml + presets + IA
+4. **Jogos** — configs prontos para 7 jogos (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
+5. **Windows Tweaks** — 14 toggles → script PowerShell descarregável
+6. **Network Tweaks** — 6 toggles → script PowerShell
+7. **AI Diagnose** — sintomas → diagnóstico + ações priorizadas
 
 ## Architecture
-- **Backend**: FastAPI + emergentintegrations (Claude Sonnet 4.5)
-  - `/api/optimize` — FiveM (existente)
-  - `/api/windows/tweaks` + `/api/windows/generate`
-  - `/api/network/tweaks` + `/api/network/generate`
-  - `/api/games` + `/api/games/{id}`
-  - `/api/diagnose`
-- **Frontend**: React SPA com sidebar + 6 vistas (Home, FiveM, Games, Windows, Network, Diagnose)
-- **Design**: Tactical/dark — Bebas Neue + JetBrains Mono, obsidian/Volt Blue/Neon Green
+- **Web**: FastAPI + React + Tailwind + emergentintegrations (Claude Sonnet 4.5)
+- **Desktop** (scaffold em `/app/desktop/`): Tauri + WebView2 + sidecar Python via PyInstaller
+- **Design**: tactical dark — Bebas Neue + JetBrains Mono, obsidian + Volt Blue + Neon Green
+
+## Backend endpoints
+- `/api/optimize` — FiveM
+- `/api/profile` — 1-Click AI (NEW)
+- `/api/diagnose` — AI Diagnose
+- `/api/windows/tweaks` + `/api/windows/generate`
+- `/api/network/tweaks` + `/api/network/generate`
+- `/api/games` + `/api/games/{id}`
 
 ## What's Implemented (2026-01)
-- ✅ Módulo FiveM (original) — 100% testado
-- ✅ Módulo Games — 7 jogos (CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft)
-- ✅ Módulo Windows — 14 tweaks (Game Bar, Game DVR, Game Mode, Ultimate Performance, Visual Effects, Transparency, Telemetry, Cortana, Background Apps, Startup Bloat, Bloatware, Fullscreen Opt, Mouse Accel, Clear Temp)
-- ✅ Módulo Network — 6 tweaks (Cloudflare DNS, anti-Nagle, throttling, TCP autotuning, flush DNS, LSO)
-- ✅ Módulo AI Diagnose — Claude Sonnet 4.5 com diagnosis + root_causes + actions
-- ✅ Geração de scripts PowerShell prontos a correr com header de segurança + restore point
-- ✅ Sidebar navigation desktop + MobileNav
-- ✅ 16/16 testes backend + frontend 100%
+- ✅ Todos os 7 módulos web funcionais
+- ✅ 1-Click AI: detecta tier (low/mid/high), preset, +tweaks com Claude Sonnet 4.5
+- ✅ Botão "Descarregar Pack Completo" no Profiler — gera windows + network .ps1 em batch
+- ✅ Sidebar nav desktop + MobileNav, 7 vistas
+- ✅ 16/16 backend tests + frontend 100% (iteração 2)
+- ✅ Scaffold Tauri desktop: `tauri.conf.json`, `Cargo.toml`, `main.rs` com sidecar Python, README completo com build steps
+- ✅ Code review: hooks dependências resolvidas, keys estáveis em todos os maps
 
 ## Backlog (P1/P2)
-- P1: File-size cap (1MB) em uploads
-- P1: Rate limit em `/diagnose` (LLM cost vector)
-- P1: Frontend timeout/skeleton para diagnose (15-30s blocking call)
-- P2: Adicionar mais jogos (Rainbow Six, Overwatch, Rocket League, GTA5 singleplayer)
-- P2: Empacotar como app desktop (.exe via Tauri/Electron) para execução direta no PC
+- P1: Compilar e testar `.exe` real (precisa Rust toolchain — instruções em `/app/desktop/README.md`)
+- P1: Ícones .ico/.png para o instalador Tauri
+- P1: Rate limit em endpoints AI (`/profile`, `/diagnose`)
+- P2: Auto-updater Tauri
+- P2: Code-signing do `.exe` para evitar SmartScreen
+- P2: Mais jogos (R6, Overwatch, Rocket League)
 - P2: Histórico de optimizações por sessão (MongoDB)
-- P2: Botão "Reverter" — gerar script de undo a partir de System Restore Point
-- P2: Página pública de leaderboard de ganhos de FPS
-- P2: Refactor de complexidade (extrair hooks/componentes)
+- P2: Sistema de "Revert" — gera script undo via Restore Point
 
 ## Next Tasks
-- Aguardar feedback do utilizador após teste do novo Control Center
-- Considerar opção de empacotamento .exe se utilizador pedir
+- Aguardar feedback após compilação do `.exe` local
+- Adicionar ícones e branding para o instalador
