@@ -10,6 +10,13 @@ from pathlib import Path
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from xml.etree import ElementTree as ET
+from optimizer_data import (
+    build_powershell_script,
+    build_game_config,
+    list_windows_tweaks,
+    list_network_tweaks,
+    list_games,
+)
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -343,6 +350,94 @@ async def download(content: str = Form(...), filename: str = Form("optimized.cfg
     return PlainTextResponse(content=content, headers={
         "Content-Disposition": f'attachment; filename="{filename}"'
     })
+
+
+# ---------------- General PC Optimizer routes ----------------
+class ScriptRequest(BaseModel):
+    tweak_ids: List[str]
+
+
+@api_router.get("/windows/tweaks")
+async def get_windows_tweaks():
+    return {"tweaks": list_windows_tweaks()}
+
+
+@api_router.get("/network/tweaks")
+async def get_network_tweaks():
+    return {"tweaks": list_network_tweaks()}
+
+
+@api_router.get("/games")
+async def get_games():
+    return {"games": list_games()}
+
+
+@api_router.get("/games/{game_id}")
+async def get_game_config(game_id: str):
+    cfg = build_game_config(game_id)
+    if not cfg:
+        raise HTTPException(404, "Jogo não encontrado.")
+    return cfg
+
+
+@api_router.post("/windows/generate")
+async def generate_windows_script(req: ScriptRequest):
+    script = build_powershell_script(req.tweak_ids, source="windows")
+    return {"script": script, "filename": "precision-fix-windows.ps1"}
+
+
+@api_router.post("/network/generate")
+async def generate_network_script(req: ScriptRequest):
+    script = build_powershell_script(req.tweak_ids, source="network")
+    return {"script": script, "filename": "precision-fix-network.ps1"}
+
+
+class DiagnoseRequest(BaseModel):
+    symptoms: str
+    cpu: str = ""
+    gpu: str = ""
+    ram: str = ""
+    os: str = "Windows 11"
+
+
+@api_router.post("/diagnose")
+async def ai_diagnose(req: DiagnoseRequest):
+    """Use Claude Sonnet 4.5 to diagnose PC issues from symptoms."""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except Exception as e:
+        raise HTTPException(500, f"IA indisponível: {e}")
+
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(500, "EMERGENT_LLM_KEY em falta.")
+
+    system_msg = (
+        "És um técnico especialista em otimização de PCs Windows. O utilizador descreve sintomas e dá hardware. "
+        "Devolves APENAS JSON válido (sem markdown) no formato: "
+        '{"diagnosis":"texto curto","root_causes":["..."],"actions":[{"title":"...","priority":"high|medium|low","steps":["..."]}]}. '
+        "Máximo 5 actions. Foca em soluções práticas e em português."
+    )
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"diagnose-{os.urandom(4).hex()}",
+        system_message=system_msg,
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+
+    prompt = (
+        f"HARDWARE: CPU={req.cpu or '?'} | GPU={req.gpu or '?'} | RAM={req.ram or '?'}GB | OS={req.os}\n"
+        f"SINTOMAS: {req.symptoms}\n\nDevolve só o JSON."
+    )
+    try:
+        response = await chat.send_message(UserMessage(text=prompt))
+        text = str(response).strip()
+        text = re.sub(r"^```(?:json)?", "", text).strip()
+        text = re.sub(r"```$", "", text).strip()
+        data = json.loads(text)
+        return data
+    except Exception as e:
+        logger.warning(f"Diagnose AI failed: {e}")
+        raise HTTPException(500, "Falha na análise IA. Tenta novamente.")
 
 
 app.include_router(api_router)

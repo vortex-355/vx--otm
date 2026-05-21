@@ -46,7 +46,7 @@ def test_optimize_xml_competitive():
     body = r.json()
     assert body["file_type"] in ("settings_xml", "gtav_xml")
     assert body["preset"] == "competitive"
-    assert body["used_ai"] == False
+    assert not body["used_ai"]
     assert len(body["tweaks"]) >= 5
     assert "<MSAA" in body["optimized_content"]
     # ensure MSAA was changed to 0
@@ -88,7 +88,7 @@ def test_optimize_with_ai():
     r = requests.post(f"{API}/optimize", files=files, data=data, timeout=90)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["used_ai"] == True
+    assert body["used_ai"]
     ai_tweaks = [t for t in body["tweaks"] if t["category"] == "ai"]
     # Should produce up to 5 AI recommendations; allow >=1 in case AI returns fewer
     assert len(ai_tweaks) >= 1, f"No AI tweaks returned: {body['tweaks']}"

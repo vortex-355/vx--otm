@@ -1,169 +1,163 @@
-import { useState, useRef } from "react";
+import { useState, useEffect } from "react";
 import "@/App.css";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  UploadSimple,
-  Cpu,
-  GraphicsCard,
-  Memory,
-  Monitor,
-  Lightning,
-  Target,
-  Sparkle,
-  Download,
-  Warning,
-  CheckCircle,
-  ArrowRight,
+  UploadSimple, Cpu, GraphicsCard, Memory, Monitor, Lightning, Target,
+  Sparkle, Download, Warning, CheckCircle, ArrowRight, GameController,
+  Wrench, WifiHigh, Brain, ListChecks, House,
 } from "@phosphor-icons/react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const PRESETS = [
-  {
-    id: "low_end",
-    title: "LOW-END PC",
-    tag: "Para PCs fracos",
-    desc: "Maximiza FPS em GPUs antigas. Reduz texturas, sombras e efeitos.",
-    icon: Lightning,
-    color: "#007aff",
-  },
-  {
-    id: "competitive",
-    title: "COMPETITIVE",
-    tag: "Max FPS / Min Input Lag",
-    desc: "Otimizado para combate e movimento. Visão limpa, latência mínima.",
-    icon: Target,
-    color: "#00ff66",
-  },
+const NAV = [
+  { id: "home", label: "INÍCIO", icon: House },
+  { id: "fivem", label: "FIVEM", icon: Lightning },
+  { id: "games", label: "JOGOS", icon: GameController },
+  { id: "windows", label: "WINDOWS", icon: Wrench },
+  { id: "network", label: "NETWORK", icon: WifiHigh },
+  { id: "diagnose", label: "AI DIAGNOSE", icon: Brain },
 ];
 
-function Header() {
+const PRESETS = [
+  { id: "low_end", title: "LOW-END PC", tag: "Para PCs fracos", desc: "Maximiza FPS em GPUs antigas.", icon: Lightning, color: "#007aff" },
+  { id: "competitive", title: "COMPETITIVE", tag: "Max FPS / Min Input Lag", desc: "Otimizado para combate.", icon: Target, color: "#00ff66" },
+];
+
+// ============ SHARED COMPONENTS ============
+function Sidebar({ active, setActive }) {
   return (
-    <header className="border-b border-[#2a2a2a] bg-[#050505] sticky top-0 z-30 backdrop-blur" data-testid="app-header">
-      <div className="px-4 md:px-8 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-[#007aff] flex items-center justify-center">
-            <Lightning size={20} weight="fill" color="#fff" />
-          </div>
-          <div>
-            <div className="pf-heading text-xl leading-none">PRECISION FIX</div>
-            <div className="pf-label" style={{ fontSize: 9 }}>FiveM // Configuration Optimizer</div>
-          </div>
+    <aside className="hidden md:flex flex-col border-r border-[#2a2a2a] bg-[#080808] w-56 shrink-0" data-testid="sidebar">
+      <div className="p-5 border-b border-[#2a2a2a] flex items-center gap-3">
+        <div className="w-8 h-8 bg-[#007aff] flex items-center justify-center">
+          <Lightning size={20} weight="fill" color="#fff" />
         </div>
-        <div className="hidden md:flex items-center gap-2 pf-label" style={{ color: "#00ff66" }}>
-          <span className="w-1.5 h-1.5 bg-[#00ff66] inline-block animate-pulse" />
-          ONLINE
+        <div>
+          <div className="pf-heading text-lg leading-none">PRECISION</div>
+          <div className="pf-heading text-lg leading-none" style={{ color: "#00ff66" }}>FIX</div>
         </div>
       </div>
-    </header>
+      <nav className="flex-1 py-4">
+        {NAV.map((n) => {
+          const Icon = n.icon;
+          const isActive = active === n.id;
+          return (
+            <button
+              key={n.id}
+              onClick={() => setActive(n.id)}
+              data-testid={`nav-${n.id}`}
+              className="w-full flex items-center gap-3 px-5 py-3 transition-all text-left"
+              style={{
+                background: isActive ? "#121212" : "transparent",
+                borderLeft: `3px solid ${isActive ? "#007aff" : "transparent"}`,
+                color: isActive ? "#fff" : "#a0a0a0",
+              }}
+            >
+              <Icon size={18} weight={isActive ? "fill" : "regular"} />
+              <span className="pf-label" style={{ color: isActive ? "#fff" : "#a0a0a0", fontSize: 11 }}>{n.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      <div className="p-4 border-t border-[#2a2a2a] pf-label text-[#666]" style={{ fontSize: 9 }}>
+        v1.0 — ONLINE
+      </div>
+    </aside>
   );
 }
 
-function Hero() {
+function MobileNav({ active, setActive }) {
   return (
-    <section className="relative overflow-hidden border-b border-[#2a2a2a]" data-testid="hero-section">
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage:
-            "linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(5,5,5,0.95)), url('https://static.prod-images.emergentagent.com/jobs/4470e881-c075-436f-ae7d-5544692bf059/images/8b44a92bac81423a0e199ad68970a06947b9fc8e1b904d6acd45de58ed3fa019.png')",
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-      />
-      <div className="relative px-4 md:px-8 py-16 md:py-28 max-w-6xl">
-        <div className="pf-label mb-4" style={{ color: "#00ff66" }}>// SYSTEM READY</div>
-        <h1 className="pf-heading text-5xl sm:text-7xl md:text-8xl leading-[0.9] mb-6">
-          AFINA O TEU<br />
-          <span style={{ color: "#007aff" }}>FIVEM</span> ATÉ AO<br />
-          ÚLTIMO <span style={{ color: "#00ff66" }}>FPS</span>.
-        </h1>
-        <p className="pf-mono text-sm md:text-base text-[#a0a0a0] max-w-xl leading-relaxed">
-          Carrega o teu <span className="text-white">citizen.cfg</span>, <span className="text-white">settings.xml</span> ou{" "}
-          <span className="text-white">GTAVConfig.xml</span> e recebe uma versão otimizada com explicações para cada
-          ajuste. Presets táticos + análise IA opcional.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function PresetCard({ preset, active, onClick }) {
-  const Icon = preset.icon;
-  return (
-    <div
-      className={`pf-preset p-5 ${active ? "active" : ""}`}
-      onClick={onClick}
-      data-testid={`preset-${preset.id}`}
-    >
-      <div className="flex items-start justify-between mb-3">
-        <Icon size={28} weight="duotone" color={preset.color} />
-        {active && <CheckCircle size={20} weight="fill" color="#00ff66" data-testid={`preset-${preset.id}-active`} />}
-      </div>
-      <div className="pf-heading text-2xl mb-1">{preset.title}</div>
-      <div className="pf-label mb-3" style={{ color: preset.color }}>{preset.tag}</div>
-      <div className="pf-mono text-xs text-[#a0a0a0] leading-relaxed">{preset.desc}</div>
+    <div className="md:hidden border-b border-[#2a2a2a] bg-[#080808] flex overflow-x-auto" data-testid="mobile-nav">
+      {NAV.map((n) => (
+        <button
+          key={n.id}
+          onClick={() => setActive(n.id)}
+          data-testid={`mobile-nav-${n.id}`}
+          className="px-4 py-3 pf-label whitespace-nowrap"
+          style={{
+            color: active === n.id ? "#00ff66" : "#a0a0a0",
+            borderBottom: `2px solid ${active === n.id ? "#00ff66" : "transparent"}`,
+            fontSize: 10,
+          }}
+        >
+          {n.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-function HardwareField({ icon: Icon, label, value, onChange, placeholder, testid }) {
+function SectionTitle({ num, title, sub }) {
   return (
-    <div>
-      <div className="pf-label mb-2 flex items-center gap-2">
-        <Icon size={14} weight="bold" />
-        {label}
+    <div className="mb-6">
+      <div className="flex items-baseline gap-3">
+        <span className="pf-heading text-4xl text-[#007aff]">{num}</span>
+        <h2 className="pf-heading text-2xl md:text-3xl">{title}</h2>
       </div>
-      <input
-        className="pf-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        data-testid={testid}
-      />
+      {sub && <div className="pf-mono text-xs text-[#a0a0a0] mt-2">{sub}</div>}
     </div>
   );
 }
 
-function ResultsTable({ tweaks }) {
-  if (!tweaks?.length) return null;
+function downloadText(content, filename) {
+  const blob = new Blob([content], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============ HOME ============
+function HomeView({ setActive }) {
+  const cards = [
+    { id: "fivem", title: "FIVEM", desc: "Otimiza citizen.cfg / settings.xml.", color: "#007aff", icon: Lightning },
+    { id: "games", title: "JOGOS", desc: "Configs para CS2, Valorant, Fortnite, Apex, COD, LoL, Minecraft.", color: "#00ff66", icon: GameController },
+    { id: "windows", title: "WINDOWS", desc: "Desativa Game Bar, telemetria, bloatware. Gera .ps1 pronto a correr.", color: "#ff3b30", icon: Wrench },
+    { id: "network", title: "NETWORK", desc: "DNS Cloudflare, anti-Nagle, throttling off.", color: "#ffaa00", icon: WifiHigh },
+    { id: "diagnose", title: "AI DIAGNOSE", desc: "Descreve sintomas → diagnóstico Claude Sonnet 4.5.", color: "#ff00aa", icon: Brain },
+  ];
   return (
-    <div className="pf-card overflow-x-auto" data-testid="results-table-container">
-      <table className="pf-table" data-testid="results-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>SETTING</th>
-            <th>BEFORE</th>
-            <th></th>
-            <th>AFTER</th>
-            <th>CATEGORIA</th>
-            <th>RAZÃO</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tweaks.map((t, i) => (
-            <tr key={`${t.setting}-${t.category}-${i}`} data-testid={`tweak-row-${i}`}>
-              <td className="text-[#666]">{String(i + 1).padStart(2, "0")}</td>
-              <td className="text-white">{t.setting}</td>
-              <td className="pf-before">{t.before || "—"}</td>
-              <td><ArrowRight size={12} color="#666" /></td>
-              <td className="pf-after">{t.after}</td>
-              <td className="text-[#a0a0a0] uppercase" style={{ fontSize: 10, letterSpacing: "0.15em" }}>
-                {t.category}
-              </td>
-              <td className="text-[#a0a0a0]">{t.reason}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div data-testid="home-view">
+      <section className="relative overflow-hidden border-b border-[#2a2a2a] mb-10">
+        <div className="absolute inset-0" style={{
+          backgroundImage: "linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(5,5,5,0.95)), url('https://static.prod-images.emergentagent.com/jobs/4470e881-c075-436f-ae7d-5544692bf059/images/8b44a92bac81423a0e199ad68970a06947b9fc8e1b904d6acd45de58ed3fa019.png')",
+          backgroundSize: "cover", backgroundPosition: "center",
+        }} />
+        <div className="relative px-6 py-16 md:py-24 max-w-5xl">
+          <div className="pf-label mb-4" style={{ color: "#00ff66" }}>// CONTROL CENTER</div>
+          <h1 className="pf-heading text-5xl sm:text-7xl leading-[0.9] mb-5">
+            AFINA O TEU<br />
+            <span style={{ color: "#007aff" }}>PC</span> ATÉ AO<br />
+            ÚLTIMO <span style={{ color: "#00ff66" }}>FPS</span>.
+          </h1>
+          <p className="pf-mono text-sm md:text-base text-[#a0a0a0] max-w-xl">
+            Suite completa: configs de jogos, scripts Windows/PowerShell, network tuning e diagnóstico IA.
+          </p>
+        </div>
+      </section>
+      <div className="px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 pb-10" data-testid="home-cards">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <button key={c.id} onClick={() => setActive(c.id)} className="pf-card p-6 text-left transition-all hover:border-white/40" data-testid={`home-card-${c.id}`}>
+              <Icon size={32} weight="duotone" color={c.color} />
+              <div className="pf-heading text-2xl mt-4 mb-1">{c.title}</div>
+              <div className="pf-mono text-xs text-[#a0a0a0] leading-relaxed">{c.desc}</div>
+              <div className="pf-label mt-4 flex items-center gap-2" style={{ color: c.color, fontSize: 10 }}>
+                ABRIR <ArrowRight size={12} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function App() {
+// ============ FIVEM (existing flow, condensed) ============
+function FiveMView() {
   const [file, setFile] = useState(null);
   const [preset, setPreset] = useState("competitive");
   const [useAI, setUseAI] = useState(false);
@@ -171,240 +165,375 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
-  const [dragActive, setDragActive] = useState(false);
-  const inputRef = useRef(null);
-
-  const onPick = (f) => {
-    if (!f) return;
-    setError("");
-    setResult(null);
-    setFile(f);
-  };
-
-  const onDrop = (e) => {
-    e.preventDefault();
-    setDragActive(false);
-    const f = e.dataTransfer.files?.[0];
-    onPick(f);
-  };
 
   const submit = async () => {
-    if (!file) {
-      setError("Carrega um ficheiro primeiro.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setResult(null);
+    if (!file) { setError("Carrega um ficheiro primeiro."); return; }
+    setLoading(true); setError(""); setResult(null);
     try {
       const fd = new FormData();
-      fd.append("file", file);
-      fd.append("preset", preset);
+      fd.append("file", file); fd.append("preset", preset);
       fd.append("use_ai", useAI ? "true" : "false");
-      fd.append("cpu", hw.cpu);
-      fd.append("gpu", hw.gpu);
-      fd.append("ram", hw.ram);
-      fd.append("refresh_rate", hw.refresh_rate);
-      const { data } = await axios.post(`${API}/optimize`, fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-        timeout: 60000,
-      });
+      Object.entries(hw).forEach(([k, v]) => fd.append(k, v));
+      const { data } = await axios.post(`${API}/optimize`, fd, { timeout: 60000 });
       setResult(data);
-    } catch (e) {
-      setError(e.response?.data?.detail || "Falha na otimização. Tenta novamente.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const downloadFile = () => {
-    if (!result) return;
-    const blob = new Blob([result.optimized_content], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    const ext = result.file_type === "citizen_cfg" ? "cfg" : "xml";
-    a.download = `precision-fix-optimized.${ext}`;
-    a.click();
-    URL.revokeObjectURL(url);
+    } catch (e) { setError(e.response?.data?.detail || "Falha na otimização."); }
+    finally { setLoading(false); }
   };
 
   return (
-    <div className="App pf-grain">
-      <Header />
-      <Hero />
+    <div className="px-6 py-8 max-w-5xl" data-testid="fivem-view">
+      <SectionTitle num="01" title="FIVEM OPTIMIZER" sub="Upload citizen.cfg / settings.xml / GTAVConfig.xml" />
 
-      <main className="px-4 md:px-8 py-10 md:py-14 max-w-6xl mx-auto relative z-10">
-        {/* Step 1 - Upload */}
-        <section className="mb-12" data-testid="step-upload">
-          <div className="flex items-baseline gap-3 mb-5">
-            <span className="pf-heading text-3xl text-[#007aff]">01</span>
-            <h2 className="pf-heading text-2xl md:text-3xl">UPLOAD CONFIG</h2>
-          </div>
+      <label className="pf-drop p-8 text-center block cursor-pointer mb-6" data-testid="fivem-upload">
+        <input type="file" accept=".cfg,.xml,.txt" className="hidden" onChange={(e) => { setFile(e.target.files?.[0]); setResult(null); }} data-testid="fivem-upload-input" />
+        <UploadSimple size={40} weight="duotone" color="#007aff" className="mx-auto mb-3" />
+        <div className="pf-heading text-xl">{file ? file.name : "ARRASTA O FICHEIRO"}</div>
+        <div className="pf-mono text-xs text-[#a0a0a0] mt-1">citizen.cfg • settings.xml • GTAVConfig.xml</div>
+      </label>
 
-          <div
-            className={`pf-drop p-10 text-center ${dragActive ? "active" : ""}`}
-            onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={onDrop}
-            onClick={() => inputRef.current?.click()}
-            data-testid="upload-zone"
-          >
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".cfg,.xml,.txt"
-              className="hidden"
-              onChange={(e) => onPick(e.target.files?.[0])}
-              data-testid="upload-input"
-            />
-            <UploadSimple size={48} weight="duotone" color="#007aff" className="mx-auto mb-3" />
-            <div className="pf-heading text-xl mb-1">
-              {file ? file.name : "ARRASTA O TEU FICHEIRO"}
+      <div className="pf-card p-5 grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        {[
+          { k: "cpu", label: "CPU", icon: Cpu, placeholder: "Ryzen 5 5600" },
+          { k: "gpu", label: "GPU", icon: GraphicsCard, placeholder: "RTX 3060" },
+          { k: "ram", label: "RAM (GB)", icon: Memory, placeholder: "16" },
+          { k: "refresh_rate", label: "REFRESH", icon: Monitor, placeholder: "144" },
+        ].map((f) => {
+          const Icon = f.icon;
+          return (
+            <div key={f.k}>
+              <div className="pf-label mb-2 flex items-center gap-2"><Icon size={12} />{f.label}</div>
+              <input className="pf-input" value={hw[f.k]} onChange={(e) => setHw({ ...hw, [f.k]: e.target.value })} placeholder={f.placeholder} data-testid={`fivem-hw-${f.k}`} />
             </div>
-            <div className="pf-mono text-xs text-[#a0a0a0]">
-              citizen.cfg • settings.xml • GTAVConfig.xml • {file ? `${(file.size / 1024).toFixed(1)} KB` : "ou clica para escolher"}
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        {PRESETS.map((p) => {
+          const Icon = p.icon;
+          return (
+            <button key={p.id} onClick={() => setPreset(p.id)} className={`pf-preset p-5 text-left ${preset === p.id ? "active" : ""}`} data-testid={`fivem-preset-${p.id}`}>
+              <Icon size={24} weight="duotone" color={p.color} />
+              <div className="pf-heading text-xl mt-2">{p.title}</div>
+              <div className="pf-label" style={{ color: p.color, fontSize: 10 }}>{p.tag}</div>
+              <div className="pf-mono text-xs text-[#a0a0a0] mt-2">{p.desc}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pf-card p-5 flex items-center justify-between mb-4">
+        <div className="flex items-center gap-3">
+          <Sparkle size={24} weight="duotone" color="#007aff" />
+          <div>
+            <div className="pf-heading text-lg">ANÁLISE IA (Claude Sonnet 4.5)</div>
+            <div className="pf-mono text-xs text-[#a0a0a0]">Recomendações personalizadas ao hardware.</div>
+          </div>
+        </div>
+        <div className={`pf-switch ${useAI ? "on" : ""}`} onClick={() => setUseAI(!useAI)} data-testid="fivem-ai-toggle">
+          <div className="pf-switch-knob" />
+        </div>
+      </div>
+
+      {error && <div className="pf-card p-3 mb-4" style={{ borderColor: "#ff3b30" }}><span className="pf-mono text-sm text-[#ff3b30]">{error}</span></div>}
+
+      <button onClick={submit} disabled={loading} className="pf-btn pf-btn-primary w-full flex items-center justify-center gap-3" data-testid="fivem-optimize-btn">
+        <Lightning size={18} weight="fill" />
+        {loading ? "A OTIMIZAR..." : "EXECUTAR OTIMIZAÇÃO"}
+      </button>
+
+      <AnimatePresence>
+        {result && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-8" data-testid="fivem-results">
+            <div className="pf-card p-4 mb-4 flex items-center gap-3">
+              <CheckCircle size={20} weight="fill" color="#00ff66" />
+              <span className="pf-mono text-sm">{result.summary}</span>
             </div>
-          </div>
-        </section>
+            <div className="pf-card overflow-x-auto mb-4">
+              <table className="pf-table">
+                <thead><tr><th>#</th><th>SETTING</th><th>BEFORE</th><th></th><th>AFTER</th><th>CAT</th><th>RAZÃO</th></tr></thead>
+                <tbody>
+                  {result.tweaks.map((t, i) => (
+                    <tr key={`${t.setting}-${i}`}>
+                      <td className="text-[#666]">{String(i + 1).padStart(2, "0")}</td>
+                      <td>{t.setting}</td>
+                      <td className="pf-before">{t.before || "—"}</td>
+                      <td><ArrowRight size={12} color="#666" /></td>
+                      <td className="pf-after">{t.after}</td>
+                      <td className="text-[#a0a0a0]" style={{ fontSize: 10 }}>{t.category.toUpperCase()}</td>
+                      <td className="text-[#a0a0a0]">{t.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" onClick={() => downloadText(result.optimized_content, `precision-fix.${result.file_type === "citizen_cfg" ? "cfg" : "xml"}`)} data-testid="fivem-download-btn">
+              <Download size={18} weight="bold" /> DOWNLOAD CONFIG OTIMIZADA
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
-        {/* Step 2 - Hardware */}
-        <section className="mb-12" data-testid="step-hardware">
-          <div className="flex items-baseline gap-3 mb-5">
-            <span className="pf-heading text-3xl text-[#007aff]">02</span>
-            <h2 className="pf-heading text-2xl md:text-3xl">HARDWARE</h2>
-            <span className="pf-label text-[#666]">// opcional, melhora a IA</span>
-          </div>
-          <div className="pf-card p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            <HardwareField icon={Cpu} label="CPU" value={hw.cpu} onChange={(v) => setHw({ ...hw, cpu: v })} placeholder="Ryzen 5 5600" testid="hw-cpu" />
-            <HardwareField icon={GraphicsCard} label="GPU" value={hw.gpu} onChange={(v) => setHw({ ...hw, gpu: v })} placeholder="RTX 3060" testid="hw-gpu" />
-            <HardwareField icon={Memory} label="RAM (GB)" value={hw.ram} onChange={(v) => setHw({ ...hw, ram: v })} placeholder="16" testid="hw-ram" />
-            <HardwareField icon={Monitor} label="REFRESH (Hz)" value={hw.refresh_rate} onChange={(v) => setHw({ ...hw, refresh_rate: v })} placeholder="144" testid="hw-refresh" />
-          </div>
-        </section>
+// ============ TWEAK PICKER (Windows & Network) ============
+function TweaksView({ kind, num, title, endpoint, generateEndpoint, color, testidPrefix }) {
+  const [tweaks, setTweaks] = useState([]);
+  const [selected, setSelected] = useState(new Set());
+  const [loading, setLoading] = useState(false);
+  const [generated, setGenerated] = useState(null);
+  const [error, setError] = useState("");
 
-        {/* Step 3 - Preset */}
-        <section className="mb-12" data-testid="step-preset">
-          <div className="flex items-baseline gap-3 mb-5">
-            <span className="pf-heading text-3xl text-[#007aff]">03</span>
-            <h2 className="pf-heading text-2xl md:text-3xl">PRESET</h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {PRESETS.map((p) => (
-              <PresetCard key={p.id} preset={p} active={preset === p.id} onClick={() => setPreset(p.id)} />
-            ))}
-          </div>
-        </section>
+  useEffect(() => {
+    axios.get(`${API}${endpoint}`).then((r) => {
+      setTweaks(r.data.tweaks);
+      setSelected(new Set(r.data.tweaks.filter((t) => t.impact === "high").map((t) => t.id)));
+    }).catch(() => setError("Falha a carregar tweaks."));
+  }, [endpoint]);
 
-        {/* Step 4 - AI toggle + Submit */}
-        <section className="mb-12" data-testid="step-ai">
-          <div className="pf-card p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
-            <div className="flex items-start gap-4">
-              <Sparkle size={32} weight="duotone" color="#007aff" />
-              <div>
-                <div className="pf-heading text-xl">ANÁLISE IA (CLAUDE SONNET 4.5)</div>
-                <div className="pf-mono text-xs text-[#a0a0a0] mt-1 max-w-md">
-                  Recomendações personalizadas baseadas no teu hardware específico, no topo dos ajustes do preset.
+  const toggle = (id) => {
+    const s = new Set(selected); s.has(id) ? s.delete(id) : s.add(id); setSelected(s);
+  };
+  const selectAll = () => setSelected(new Set(tweaks.map((t) => t.id)));
+  const clearAll = () => setSelected(new Set());
+
+  const generate = async () => {
+    if (selected.size === 0) { setError("Seleciona pelo menos 1 tweak."); return; }
+    setLoading(true); setError(""); setGenerated(null);
+    try {
+      const { data } = await axios.post(`${API}${generateEndpoint}`, { tweak_ids: Array.from(selected) });
+      setGenerated(data);
+    } catch (e) { setError("Falha a gerar script."); }
+    finally { setLoading(false); }
+  };
+
+  const impactColor = { high: "#00ff66", medium: "#ffaa00", low: "#a0a0a0" };
+
+  return (
+    <div className="px-6 py-8 max-w-5xl" data-testid={`${kind}-view`}>
+      <SectionTitle num={num} title={title} sub="Seleciona tweaks → gera script .ps1 para correr no teu PC (Admin)." />
+
+      <div className="flex gap-2 mb-5">
+        <button onClick={selectAll} className="pf-btn pf-btn-ghost text-xs py-2 px-4" data-testid={`${testidPrefix}-select-all`}>SELECIONAR TUDO</button>
+        <button onClick={clearAll} className="pf-btn pf-btn-ghost text-xs py-2 px-4" data-testid={`${testidPrefix}-clear-all`}>LIMPAR</button>
+        <div className="ml-auto pf-label flex items-center" style={{ color }}>{selected.size}/{tweaks.length} SELECIONADOS</div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+        {tweaks.map((t) => {
+          const isOn = selected.has(t.id);
+          return (
+            <label key={t.id} className={`pf-card p-4 cursor-pointer ${isOn ? "border-[#007aff]" : ""}`} data-testid={`${testidPrefix}-tweak-${t.id}`}>
+              <div className="flex items-start gap-3">
+                <input type="checkbox" checked={isOn} onChange={() => toggle(t.id)} className="mt-1 accent-[#007aff]" />
+                <div className="flex-1">
+                  <div className="flex items-center justify-between">
+                    <div className="pf-heading text-base">{t.label}</div>
+                    <span className="pf-label" style={{ color: impactColor[t.impact], fontSize: 9 }}>{t.impact.toUpperCase()}</span>
+                  </div>
+                  <div className="pf-mono text-xs text-[#a0a0a0] mt-1 leading-relaxed">{t.description}</div>
                 </div>
               </div>
-            </div>
-            <div
-              className={`pf-switch ${useAI ? "on" : ""}`}
-              onClick={() => setUseAI(!useAI)}
-              data-testid="ai-toggle"
-            >
-              <div className="pf-switch-knob" />
-            </div>
-          </div>
+            </label>
+          );
+        })}
+      </div>
 
-          {error && (
-            <div className="mt-4 pf-card p-4 flex items-start gap-3" style={{ borderColor: "#ff3b30" }} data-testid="error-banner">
-              <Warning size={20} weight="fill" color="#ff3b30" />
-              <span className="pf-mono text-sm text-[#ff3b30]">{error}</span>
-            </div>
-          )}
+      {error && <div className="pf-card p-3 mb-4" style={{ borderColor: "#ff3b30" }}><span className="pf-mono text-sm text-[#ff3b30]">{error}</span></div>}
 
-          <button
-            className="pf-btn pf-btn-primary w-full mt-6 text-base flex items-center justify-center gap-3"
-            onClick={submit}
-            disabled={loading}
-            data-testid="optimize-button"
-          >
-            {loading ? (
+      <button onClick={generate} disabled={loading} className="pf-btn pf-btn-primary w-full flex items-center justify-center gap-3" data-testid={`${testidPrefix}-generate-btn`}>
+        <ListChecks size={18} weight="bold" /> {loading ? "A GERAR..." : `GERAR SCRIPT POWERSHELL (${selected.size})`}
+      </button>
+
+      <AnimatePresence>
+        {generated && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-6" data-testid={`${testidPrefix}-result`}>
+            <div className="pf-card p-4 mb-3 flex items-center gap-3">
+              <CheckCircle size={20} weight="fill" color="#00ff66" />
+              <span className="pf-mono text-sm">Script gerado com {selected.size} tweaks. Tamanho: {generated.script.length} chars.</span>
+            </div>
+            <pre className="pf-card p-4 text-[10px] text-[#a0a0a0] overflow-auto max-h-64 mb-3" style={{ fontFamily: "JetBrains Mono, monospace" }}>{generated.script.slice(0, 800)}{generated.script.length > 800 ? "\n..." : ""}</pre>
+            <button onClick={() => downloadText(generated.script, generated.filename)} className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" data-testid={`${testidPrefix}-download-btn`}>
+              <Download size={18} weight="bold" /> DOWNLOAD {generated.filename}
+            </button>
+            <div className="pf-mono text-[10px] text-[#666] mt-3 leading-relaxed">
+              💡 Após o download: clica direito no .ps1 → Executar com PowerShell (Administrador). Se der erro de política, abre PowerShell Admin e corre: <span className="text-[#00ff66]">Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ============ GAMES VIEW ============
+function GamesView() {
+  const [games, setGames] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [cfg, setCfg] = useState(null);
+
+  useEffect(() => { axios.get(`${API}/games`).then((r) => setGames(r.data.games)); }, []);
+  useEffect(() => {
+    if (!selected) { setCfg(null); return; }
+    axios.get(`${API}/games/${selected}`).then((r) => setCfg(r.data));
+  }, [selected]);
+
+  return (
+    <div className="px-6 py-8 max-w-5xl" data-testid="games-view">
+      <SectionTitle num="02" title="JOGOS" sub="Configs otimizados para os jogos mais populares." />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        {games.map((g) => (
+          <button key={g.id} onClick={() => setSelected(g.id)} className={`pf-preset p-4 text-left ${selected === g.id ? "active" : ""}`} data-testid={`game-${g.id}`}>
+            <GameController size={20} weight="duotone" color="#00ff66" />
+            <div className="pf-heading text-base mt-2">{g.name}</div>
+            <div className="pf-mono text-[10px] text-[#666] mt-1 truncate">{g.file}</div>
+          </button>
+        ))}
+      </div>
+
+      {cfg && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} data-testid="game-config-detail">
+          <div className="pf-card p-5 mb-4">
+            <div className="pf-label mb-2">LOCALIZAÇÃO</div>
+            <div className="pf-mono text-sm text-[#00ff66] break-all mb-3">{cfg.location}</div>
+            <div className="pf-label mb-2">FICHEIRO</div>
+            <div className="pf-mono text-sm text-white mb-3">{cfg.file}</div>
+            {cfg.launch_options && (
               <>
-                <span className="inline-block w-3 h-3 bg-white animate-pulse" />
-                A OTIMIZAR...
-              </>
-            ) : (
-              <>
-                <Lightning size={20} weight="fill" />
-                EXECUTAR OTIMIZAÇÃO
+                <div className="pf-label mb-2">LAUNCH OPTIONS</div>
+                <div className="pf-mono text-xs text-[#a0a0a0] bg-black/50 p-3 break-all">{cfg.launch_options}</div>
               </>
             )}
+          </div>
+          <pre className="pf-card p-4 text-xs text-[#a0a0a0] overflow-auto max-h-96 mb-3" style={{ fontFamily: "JetBrains Mono, monospace" }}>{cfg.content}</pre>
+          <button onClick={() => downloadText(cfg.content, cfg.file)} className="pf-btn pf-btn-success w-full flex items-center justify-center gap-3" data-testid="game-download-btn">
+            <Download size={18} weight="bold" /> DOWNLOAD {cfg.file}
           </button>
-        </section>
+        </motion.div>
+      )}
 
-        {/* Results */}
-        <AnimatePresence>
-          {result && (
-            <motion.section
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.4 }}
-              data-testid="results-section"
-            >
-              <div className="flex items-baseline gap-3 mb-5">
-                <span className="pf-heading text-3xl" style={{ color: "#00ff66" }}>04</span>
-                <h2 className="pf-heading text-2xl md:text-3xl">RESULTADO</h2>
+      {!selected && <div className="pf-card p-6 text-center pf-mono text-sm text-[#a0a0a0]">Escolhe um jogo acima para ver o config otimizado.</div>}
+    </div>
+  );
+}
+
+// ============ DIAGNOSE VIEW ============
+function DiagnoseView() {
+  const [symptoms, setSymptoms] = useState("");
+  const [hw, setHw] = useState({ cpu: "", gpu: "", ram: "", os: "Windows 11" });
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  const run = async () => {
+    if (symptoms.length < 10) { setError("Descreve melhor os sintomas (mín. 10 chars)."); return; }
+    setLoading(true); setError(""); setResult(null);
+    try {
+      const { data } = await axios.post(`${API}/diagnose`, { symptoms, ...hw }, { timeout: 90000 });
+      setResult(data);
+    } catch (e) { setError("Falha no diagnóstico IA."); }
+    finally { setLoading(false); }
+  };
+
+  const prioColor = { high: "#ff3b30", medium: "#ffaa00", low: "#a0a0a0" };
+
+  return (
+    <div className="px-6 py-8 max-w-4xl" data-testid="diagnose-view">
+      <SectionTitle num="05" title="AI DIAGNOSE" sub="Descreve o problema → Claude Sonnet 4.5 sugere soluções práticas." />
+
+      <div className="pf-card p-5 mb-4">
+        <div className="pf-label mb-2">SINTOMAS / PROBLEMA</div>
+        <textarea
+          value={symptoms} onChange={(e) => setSymptoms(e.target.value)}
+          placeholder="Ex: O meu PC está lento a abrir aplicações, faz barulho alto, no FiveM tenho 25 FPS apesar de ter RTX 3060..."
+          className="pf-input w-full" rows={4} data-testid="diagnose-symptoms"
+        />
+      </div>
+
+      <div className="pf-card p-5 grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+        {[["cpu","CPU","Ryzen 5 5600"],["gpu","GPU","RTX 3060"],["ram","RAM (GB)","16"],["os","OS","Windows 11"]].map(([k,l,p]) => (
+          <div key={k}>
+            <div className="pf-label mb-2">{l}</div>
+            <input className="pf-input" value={hw[k]} onChange={(e) => setHw({...hw,[k]:e.target.value})} placeholder={p} data-testid={`diagnose-${k}`} />
+          </div>
+        ))}
+      </div>
+
+      {error && <div className="pf-card p-3 mb-4" style={{ borderColor: "#ff3b30" }}><span className="pf-mono text-sm text-[#ff3b30]">{error}</span></div>}
+
+      <button onClick={run} disabled={loading} className="pf-btn pf-btn-primary w-full flex items-center justify-center gap-3" data-testid="diagnose-run-btn">
+        <Brain size={18} weight="fill" /> {loading ? "A ANALISAR..." : "DIAGNOSTICAR"}
+      </button>
+
+      <AnimatePresence>
+        {result && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-6 space-y-4" data-testid="diagnose-result">
+            <div className="pf-card p-5">
+              <div className="pf-label mb-2" style={{ color: "#00ff66" }}>// DIAGNÓSTICO</div>
+              <div className="pf-mono text-sm">{result.diagnosis}</div>
+            </div>
+            {result.root_causes?.length > 0 && (
+              <div className="pf-card p-5">
+                <div className="pf-label mb-3">CAUSAS PROVÁVEIS</div>
+                <ul className="space-y-2">
+                  {result.root_causes.map((c, i) => (
+                    <li key={i} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
+                      <span className="text-[#007aff]">›</span>{c}
+                    </li>
+                  ))}
+                </ul>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <div className="pf-card p-5">
-                  <div className="pf-label mb-2">TWEAKS</div>
-                  <div className="pf-heading text-4xl" style={{ color: "#00ff66" }} data-testid="stat-tweaks">
-                    {result.tweaks.length}
-                  </div>
+            )}
+            {result.actions?.map((a, i) => (
+              <div key={i} className="pf-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="pf-heading text-lg">{a.title}</div>
+                  <span className="pf-label" style={{ color: prioColor[a.priority], fontSize: 10 }}>{a.priority?.toUpperCase()}</span>
                 </div>
-                <div className="pf-card p-5">
-                  <div className="pf-label mb-2">PRESET</div>
-                  <div className="pf-heading text-2xl">{result.preset.replace("_", " ").toUpperCase()}</div>
-                </div>
-                <div className="pf-card p-5">
-                  <div className="pf-label mb-2">TIPO</div>
-                  <div className="pf-heading text-2xl">{result.file_type.toUpperCase()}</div>
-                </div>
-                <div className="pf-card p-5">
-                  <div className="pf-label mb-2">IA</div>
-                  <div className="pf-heading text-2xl" style={{ color: result.used_ai ? "#007aff" : "#666" }}>
-                    {result.used_ai ? "ATIVA" : "OFF"}
-                  </div>
-                </div>
+                <ol className="space-y-2">
+                  {a.steps?.map((s, j) => (
+                    <li key={j} className="pf-mono text-xs text-[#a0a0a0] flex gap-2">
+                      <span className="text-[#00ff66]">{j + 1}.</span>{s}
+                    </li>
+                  ))}
+                </ol>
               </div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
-              <div className="pf-card p-5 mb-6 flex items-start gap-3" data-testid="result-summary">
-                <CheckCircle size={22} weight="fill" color="#00ff66" />
-                <div className="pf-mono text-sm">{result.summary}</div>
-              </div>
+// ============ APP ============
+function App() {
+  const [active, setActive] = useState("home");
 
-              <ResultsTable tweaks={result.tweaks} />
+  const renderView = () => {
+    switch (active) {
+      case "home": return <HomeView setActive={setActive} />;
+      case "fivem": return <FiveMView />;
+      case "games": return <GamesView />;
+      case "windows": return <TweaksView kind="windows" num="03" title="WINDOWS TWEAKS" endpoint="/windows/tweaks" generateEndpoint="/windows/generate" color="#007aff" testidPrefix="win" />;
+      case "network": return <TweaksView kind="network" num="04" title="NETWORK TWEAKS" endpoint="/network/tweaks" generateEndpoint="/network/generate" color="#ffaa00" testidPrefix="net" />;
+      case "diagnose": return <DiagnoseView />;
+      default: return <HomeView setActive={setActive} />;
+    }
+  };
 
-              <button
-                className="pf-btn pf-btn-success w-full mt-6 text-base flex items-center justify-center gap-3"
-                onClick={downloadFile}
-                data-testid="download-button"
-              >
-                <Download size={22} weight="bold" />
-                DOWNLOAD CONFIG OTIMIZADA
-              </button>
-            </motion.section>
-          )}
-        </AnimatePresence>
+  return (
+    <div className="App pf-grain min-h-screen flex flex-col md:flex-row">
+      <Sidebar active={active} setActive={setActive} />
+      <main className="flex-1 overflow-x-hidden">
+        <MobileNav active={active} setActive={setActive} />
+        {renderView()}
+        <footer className="border-t border-[#2a2a2a] mt-16 py-6 px-6 text-center pf-label text-[#666]" style={{ fontSize: 10 }}>
+          PRECISION FIX // PC CONTROL CENTER // NÃO AFILIADO COM MICROSOFT, ROCKSTAR, RIOT, VALVE OU CFX.RE
+        </footer>
       </main>
-
-      <footer className="border-t border-[#2a2a2a] mt-16 py-8 px-4 md:px-8 text-center pf-label" data-testid="footer">
-        PRECISION FIX // FIVEM CONFIG OPTIMIZER // NÃO AFILIADO COM ROCKSTAR OU CFX.RE
-      </footer>
     </div>
   );
 }
