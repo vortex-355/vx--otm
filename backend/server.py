@@ -1,72 +1,346 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException
+from fastapi.responses import PlainTextResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import json
+import re
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
+from pydantic import BaseModel
+from typing import List, Optional, Dict, Any
+from xml.etree import ElementTree as ET
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ---------------------------- Models ----------------------------
+class Tweak(BaseModel):
+    setting: str
+    before: str
+    after: str
+    reason: str
+    category: str  # graphics | fps | input_lag | network
 
-# Add your routes to the router instead of directly to app
+
+class OptimizeResponse(BaseModel):
+    file_type: str  # citizen_cfg | gtav_xml | settings_xml | unknown
+    preset: str
+    used_ai: bool
+    tweaks: List[Tweak]
+    optimized_content: str
+    summary: str
+
+
+# ---------------------------- Presets ----------------------------
+# GTAVConfig.xml / settings.xml integer scale: 0=Lowest..4=Ultra (varies). We tune common keys.
+GTAV_XML_PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {
+    "low_end": {
+        # key: {after, reason, category}
+        "Reflection_Quality":      {"after": "0", "reason": "Reduz reflexos para ganhar muito FPS em GPUs fracas.", "category": "fps"},
+        "Reflection_MipBlur":      {"after": "false", "reason": "Desativa blur extra nos reflexos.", "category": "fps"},
+        "FXAA":                    {"after": "true", "reason": "AA leve em vez de MSAA (que mata performance).", "category": "fps"},
+        "MSAA":                    {"after": "0", "reason": "Desliga MSAA — custo enorme em GPUs low-end.", "category": "fps"},
+        "MSAA_Reflection":         {"after": "0", "reason": "Sem MSAA nos reflexos.", "category": "fps"},
+        "TXAA":                    {"after": "false", "reason": "Desativa TXAA para economizar GPU.", "category": "fps"},
+        "VSync":                   {"after": "0", "reason": "VSync OFF reduz input lag.", "category": "input_lag"},
+        "Texture_Quality":         {"after": "1", "reason": "Texturas Normais — equilíbrio para 4-6GB VRAM.", "category": "graphics"},
+        "Shader_Quality":          {"after": "0", "reason": "Shaders Normais para máximo FPS.", "category": "fps"},
+        "Shadow_Quality":          {"after": "0", "reason": "Sombras Normais — grande ganho de FPS.", "category": "fps"},
+        "Shadow_SoftShadows":      {"after": "0", "reason": "Sombras nítidas custam menos.", "category": "fps"},
+        "Particles_Quality":       {"after": "0", "reason": "Partículas no nível baixo.", "category": "fps"},
+        "Water_Quality":           {"after": "0", "reason": "Água simples economiza GPU.", "category": "fps"},
+        "Grass_Quality":           {"after": "0", "reason": "Relva no mínimo aumenta FPS significativamente.", "category": "fps"},
+        "Shadow_ParticleShadows":  {"after": "false", "reason": "Sem sombras de partículas.", "category": "fps"},
+        "Reflection_ParallaxMap":  {"after": "false", "reason": "Desativa parallax mapping nos reflexos.", "category": "fps"},
+        "PostFX":                  {"after": "0", "reason": "Pós-processamento mínimo.", "category": "fps"},
+        "DoF":                     {"after": "false", "reason": "Sem depth of field — visual mais claro.", "category": "input_lag"},
+        "MotionBlurStrength":      {"after": "0.0", "reason": "Sem motion blur — melhor percepção.", "category": "input_lag"},
+        "Lighting_FogVolumes":     {"after": "false", "reason": "Sem volumes de neblina pesados.", "category": "fps"},
+        "Shader_SSA":              {"after": "false", "reason": "Subsurface scattering desligado.", "category": "fps"},
+        "AnisotropicFiltering":    {"after": "2", "reason": "AF 2x — boa nitidez sem custo alto.", "category": "graphics"},
+        "CityDensity":              {"after": "0.5", "reason": "Reduz densidade da cidade (CPU bound).", "category": "fps"},
+        "PedVariety":               {"after": "0.5", "reason": "Menos variedade de NPCs reduz uso de RAM/CPU.", "category": "fps"},
+        "VehicleVariety":           {"after": "0.5", "reason": "Menos variedade de veículos.", "category": "fps"},
+        "PedLodBias":               {"after": "0.0", "reason": "LOD reduzido em NPCs.", "category": "fps"},
+        "VehicleLodBias":           {"after": "0.0", "reason": "LOD reduzido em veículos.", "category": "fps"},
+        "TessellationQuality":      {"after": "0", "reason": "Tessellation desligada.", "category": "fps"},
+        "ScalingMode":              {"after": "0", "reason": "Resolução nativa, sem upscaling caro.", "category": "fps"},
+    },
+    "competitive": {
+        "VSync":                   {"after": "0", "reason": "VSync OFF — fundamental para minimizar input lag.", "category": "input_lag"},
+        "FXAA":                    {"after": "true", "reason": "FXAA é barato e mantém visibilidade.", "category": "input_lag"},
+        "MSAA":                    {"after": "0", "reason": "Sem MSAA — máximo FPS e zero ghosting.", "category": "fps"},
+        "MSAA_Reflection":         {"after": "0", "reason": "Reflexos sem MSAA.", "category": "fps"},
+        "TXAA":                    {"after": "false", "reason": "TXAA introduz blur — competitive não quer isso.", "category": "input_lag"},
+        "MotionBlurStrength":      {"after": "0.0", "reason": "Sem motion blur — leitura clara durante movimento.", "category": "input_lag"},
+        "DoF":                     {"after": "false", "reason": "Sem DOF — todo o ambiente nítido.", "category": "input_lag"},
+        "Reflection_Quality":      {"after": "0", "reason": "Reflexos baixos — FPS é prioridade.", "category": "fps"},
+        "Shadow_Quality":          {"after": "1", "reason": "Sombras normais — equilíbrio entre ver inimigos e FPS.", "category": "fps"},
+        "Shadow_SoftShadows":      {"after": "0", "reason": "Sombras nítidas ajudam a identificar movimento.", "category": "input_lag"},
+        "Particles_Quality":       {"after": "1", "reason": "Partículas normais — necessárias para feedback visual.", "category": "fps"},
+        "Water_Quality":           {"after": "0", "reason": "Água simples.", "category": "fps"},
+        "Grass_Quality":           {"after": "0", "reason": "Relva baixa — menos coisas a tapar inimigos.", "category": "input_lag"},
+        "Texture_Quality":         {"after": "2", "reason": "Texturas Altas — clareza visual em PC com 8GB+ VRAM.", "category": "graphics"},
+        "Shader_Quality":          {"after": "1", "reason": "Shaders Normais.", "category": "fps"},
+        "PostFX":                  {"after": "1", "reason": "PostFX moderado — sem bloom exagerado.", "category": "input_lag"},
+        "AnisotropicFiltering":    {"after": "16", "reason": "AF 16x — quase grátis em GPUs modernas.", "category": "graphics"},
+        "TessellationQuality":     {"after": "0", "reason": "Tessellation desligada — ganho de FPS livre.", "category": "fps"},
+        "CityDensity":             {"after": "0.7", "reason": "Densidade reduzida para CPU não estrangular.", "category": "fps"},
+        "PedVariety":              {"after": "0.7", "reason": "Reduz variedade de NPCs.", "category": "fps"},
+        "VehicleVariety":          {"after": "0.7", "reason": "Reduz variedade de veículos.", "category": "fps"},
+        "Lighting_FogVolumes":     {"after": "false", "reason": "Sem volumes de neblina — visão limpa.", "category": "input_lag"},
+        "ScalingMode":             {"after": "0", "reason": "Resolução nativa — sem upscaling.", "category": "fps"},
+        "ShaderQuality_Refl":      {"after": "0", "reason": "Shaders de reflexão baixos.", "category": "fps"},
+    },
+}
+
+# citizen.cfg / FiveM client config tweaks (key=value style or set commands)
+CITIZEN_CFG_PRESETS: Dict[str, List[Dict[str, str]]] = {
+    "low_end": [
+        {"key": "fps_max", "after": "60", "reason": "Trava em 60 FPS — estabilidade em PCs fracos evita stutter.", "category": "fps"},
+        {"key": "r_renderscale", "after": "1.0", "reason": "Render scale 100% — sem supersampling.", "category": "fps"},
+        {"key": "cl_drawfps", "after": "1", "reason": "Mostra FPS no canto para monitorizares.", "category": "fps"},
+        {"key": "vid_vsync", "after": "0", "reason": "VSync desligado reduz input lag.", "category": "input_lag"},
+        {"key": "cl_interp", "after": "0.033", "reason": "Interpolação otimizada para conexões médias.", "category": "input_lag"},
+        {"key": "net_maxpackets", "after": "60", "reason": "Limita pacotes — evita congestionamento.", "category": "input_lag"},
+        {"key": "rate", "after": "128000", "reason": "Taxa de rede otimizada para FiveM.", "category": "input_lag"},
+    ],
+    "competitive": [
+        {"key": "fps_max", "after": "0", "reason": "Sem limite de FPS — usa o máximo que o teu monitor permitir.", "category": "fps"},
+        {"key": "r_renderscale", "after": "1.0", "reason": "Render scale 100% — nitidez máxima sem custo extra.", "category": "fps"},
+        {"key": "vid_vsync", "after": "0", "reason": "VSync OFF — input lag mínimo.", "category": "input_lag"},
+        {"key": "cl_drawfps", "after": "1", "reason": "FPS counter sempre visível.", "category": "fps"},
+        {"key": "cl_interp", "after": "0.015", "reason": "Interpolação mínima para latência reduzida.", "category": "input_lag"},
+        {"key": "cl_interp_ratio", "after": "1", "reason": "Ratio 1 — menor delay de interpolação.", "category": "input_lag"},
+        {"key": "rate", "after": "196608", "reason": "Taxa de rede alta — adequada para conexões rápidas.", "category": "input_lag"},
+        {"key": "net_maxpackets", "after": "100", "reason": "Mais pacotes por segundo — melhor responsividade.", "category": "input_lag"},
+        {"key": "m_rawinput", "after": "1", "reason": "Raw input do rato — bypass à aceleração do Windows.", "category": "input_lag"},
+    ],
+}
+
+
+# ---------------------------- Helpers ----------------------------
+def detect_file_type(filename: str, content: str) -> str:
+    name = (filename or "").lower()
+    head = content.lstrip()[:500].lower()
+    if name.endswith(".xml") or head.startswith("<?xml") or "<settings>" in head or "<graphics>" in head:
+        if "gtav" in name or "<gtav" in head:
+            return "gtav_xml"
+        return "settings_xml"
+    if name.endswith(".cfg") or "citizen" in name or "fivem" in name or "set " in head or "fps_max" in head:
+        return "citizen_cfg"
+    return "unknown"
+
+
+def optimize_xml(content: str, preset: str) -> (str, List[Tweak]):
+    rules = GTAV_XML_PRESETS.get(preset, GTAV_XML_PRESETS["competitive"])
+    tweaks: List[Tweak] = []
+    new_content = content
+
+    for key, rule in rules.items():
+        after = rule["after"]
+        # Pattern A: <Key value="X" />
+        pattern_a = re.compile(rf'(<{re.escape(key)}\b[^>]*\svalue=")([^"]*)("[^/>]*/?>)', re.IGNORECASE)
+        m = pattern_a.search(new_content)
+        if m:
+            before = m.group(2)
+            if before != after:
+                tweaks.append(Tweak(setting=key, before=before, after=after, reason=rule["reason"], category=rule["category"]))
+                new_content = pattern_a.sub(lambda mm: f"{mm.group(1)}{after}{mm.group(3)}", new_content, count=1)
+            continue
+        # Pattern B: <Key>X</Key>
+        pattern_b = re.compile(rf'(<{re.escape(key)}>)([^<]*)(</{re.escape(key)}>)', re.IGNORECASE)
+        m = pattern_b.search(new_content)
+        if m:
+            before = m.group(2)
+            if before != after:
+                tweaks.append(Tweak(setting=key, before=before, after=after, reason=rule["reason"], category=rule["category"]))
+                new_content = pattern_b.sub(lambda mm: f"{mm.group(1)}{after}{mm.group(3)}", new_content, count=1)
+    return new_content, tweaks
+
+
+def optimize_cfg(content: str, preset: str) -> (str, List[Tweak]):
+    rules = CITIZEN_CFG_PRESETS.get(preset, CITIZEN_CFG_PRESETS["competitive"])
+    tweaks: List[Tweak] = []
+    lines = content.splitlines()
+    found_keys = set()
+    out_lines: List[str] = []
+
+    rule_map = {r["key"]: r for r in rules}
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("//"):
+            out_lines.append(line)
+            continue
+        # forms: "set key value", "seta key value", "key value", "key=value"
+        m = re.match(r'^(set[a]?\s+)?([A-Za-z_][\w]*)\s*[=\s]\s*"?([^"#\n]*?)"?\s*(#.*)?$', stripped)
+        if m and m.group(2) in rule_map:
+            prefix = m.group(1) or ""
+            key = m.group(2)
+            before = m.group(3).strip()
+            rule = rule_map[key]
+            after = rule["after"]
+            if before != after:
+                tweaks.append(Tweak(setting=key, before=before, after=after, reason=rule["reason"], category=rule["category"]))
+                out_lines.append(f'{prefix}{key} {after}')
+            else:
+                out_lines.append(line)
+            found_keys.add(key)
+        else:
+            out_lines.append(line)
+
+    # Append missing recommended keys
+    missing = [k for k in rule_map.keys() if k not in found_keys]
+    if missing:
+        out_lines.append("")
+        out_lines.append("# --- PRECISION FIX recommended additions ---")
+        for k in missing:
+            rule = rule_map[k]
+            out_lines.append(f'seta {k} {rule["after"]}')
+            tweaks.append(Tweak(setting=k, before="(não definido)", after=rule["after"], reason=rule["reason"], category=rule["category"]))
+
+    return "\n".join(out_lines) + "\n", tweaks
+
+
+def build_summary(tweaks: List[Tweak]) -> str:
+    if not tweaks:
+        return "Nenhuma alteração necessária — config já bem afinada para este preset."
+    by_cat: Dict[str, int] = {}
+    for t in tweaks:
+        by_cat[t.category] = by_cat.get(t.category, 0) + 1
+    parts = [f"{v} ajuste(s) em {k.upper()}" for k, v in by_cat.items()]
+    return f"{len(tweaks)} alterações aplicadas — " + ", ".join(parts) + "."
+
+
+async def get_ai_recommendations(content_snippet: str, hardware: Dict[str, Any], preset: str) -> List[Dict[str, str]]:
+    """Use Claude Sonnet 4.5 via Emergent LLM Key for personalized JSON tweaks."""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except Exception as e:
+        logger.warning(f"emergentintegrations not available: {e}")
+        return []
+
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        return []
+
+    system_msg = (
+        "És um especialista em otimização do FiveM/GTA V. Recebes um excerto do ficheiro de configuração "
+        "do utilizador, especificações de hardware e um preset alvo. "
+        "Devolves APENAS JSON válido (sem markdown, sem texto extra) no formato: "
+        '{"recommendations":[{"setting":"...","suggested_value":"...","reason":"breve, em português"}]}. '
+        "Máximo 5 recomendações altamente impactantes e específicas ao hardware. "
+        "Não repitas tweaks óbvios; foca em algo específico ao hardware do utilizador."
+    )
+
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"precision-fix-{os.urandom(4).hex()}",
+        system_message=system_msg,
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+
+    prompt = (
+        f"HARDWARE: CPU={hardware.get('cpu','?')} | GPU={hardware.get('gpu','?')} | "
+        f"RAM={hardware.get('ram','?')}GB | Monitor={hardware.get('refresh_rate','?')}Hz\n"
+        f"PRESET: {preset}\n"
+        f"CONFIG (excerto):\n{content_snippet[:2000]}\n\n"
+        "Devolve apenas JSON."
+    )
+
+    try:
+        response = await chat.send_message(UserMessage(text=prompt))
+        text = str(response).strip()
+        # Strip markdown code fences if any
+        text = re.sub(r"^```(?:json)?", "", text).strip()
+        text = re.sub(r"```$", "", text).strip()
+        data = json.loads(text)
+        return data.get("recommendations", [])[:5]
+    except Exception as e:
+        logger.warning(f"AI parsing failed: {e}")
+        return []
+
+
+# ---------------------------- Routes ----------------------------
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"service": "Precision Fix — FiveM Optimizer", "status": "online"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.post("/optimize", response_model=OptimizeResponse)
+async def optimize(
+    file: UploadFile = File(...),
+    preset: str = Form("competitive"),
+    use_ai: bool = Form(False),
+    cpu: str = Form(""),
+    gpu: str = Form(""),
+    ram: str = Form(""),
+    refresh_rate: str = Form(""),
+):
+    if preset not in ("low_end", "competitive"):
+        raise HTTPException(400, "Preset inválido. Usa 'low_end' ou 'competitive'.")
 
-# Include the router in the main app
+    raw = await file.read()
+    try:
+        content = raw.decode("utf-8", errors="replace")
+    except Exception:
+        raise HTTPException(400, "Não foi possível ler o ficheiro.")
+
+    file_type = detect_file_type(file.filename, content)
+
+    if file_type in ("gtav_xml", "settings_xml"):
+        optimized, tweaks = optimize_xml(content, preset)
+    elif file_type == "citizen_cfg":
+        optimized, tweaks = optimize_cfg(content, preset)
+    else:
+        # Try both, prefer the one with more tweaks
+        opt_xml, tw_xml = optimize_xml(content, preset)
+        opt_cfg, tw_cfg = optimize_cfg(content, preset)
+        if len(tw_xml) >= len(tw_cfg):
+            optimized, tweaks, file_type = opt_xml, tw_xml, "settings_xml"
+        else:
+            optimized, tweaks, file_type = opt_cfg, tw_cfg, "citizen_cfg"
+
+    # AI recommendations (optional)
+    if use_ai:
+        hardware = {"cpu": cpu, "gpu": gpu, "ram": ram, "refresh_rate": refresh_rate}
+        ai_recs = await get_ai_recommendations(content, hardware, preset)
+        for rec in ai_recs:
+            tweaks.append(Tweak(
+                setting=f"[AI] {rec.get('setting','?')}",
+                before="(sugestão IA)",
+                after=str(rec.get("suggested_value", "?")),
+                reason=rec.get("reason", "Recomendação personalizada baseada no hardware."),
+                category="ai",
+            ))
+
+    summary = build_summary(tweaks)
+
+    return OptimizeResponse(
+        file_type=file_type,
+        preset=preset,
+        used_ai=use_ai,
+        tweaks=tweaks,
+        optimized_content=optimized,
+        summary=summary,
+    )
+
+
+@api_router.post("/download", response_class=PlainTextResponse)
+async def download(content: str = Form(...), filename: str = Form("optimized.cfg")):
+    return PlainTextResponse(content=content, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"'
+    })
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,14 +350,3 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
