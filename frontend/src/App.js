@@ -712,6 +712,7 @@ function App() {
 
   useEffect(() => {
     axios.get(`${API}/config/status`).then((r) => setKeyStatus(r.data)).catch(() => setKeyStatus({ has_key: false, locked: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const needsKey = keyStatus && !keyStatus.has_key;
