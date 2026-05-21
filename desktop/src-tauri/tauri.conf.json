@@ -2,10 +2,10 @@
   "$schema": "https://schema.tauri.app/config/2.0.0",
   "productName": "VX OTM",
   "version": "1.0.0",
-  "identifier": "com.vxotm.app",
+  "identifier": "com.vxotm.desktop",
   "build": {
-    "beforeBuildCommand": "cd ../../frontend && yarn build",
-    "beforeDevCommand": "cd ../../frontend && yarn start",
+    "beforeBuildCommand": "cd ../frontend && yarn build",
+    "beforeDevCommand": "cd ../frontend && yarn start",
     "devUrl": "http://localhost:3000",
     "frontendDist": "../../frontend/build"
   },
