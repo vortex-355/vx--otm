@@ -1,0 +1,122 @@
+{
+  "theme": "dark",
+  "archetype": "2 (Performance Pro - Tactical Command Center)",
+  "emotional_tone": "High-performance, elite, tactical, precise",
+  "colors": {
+    "background": "#050505",
+    "surface": "#121212",
+    "surface_elevated": "#1A1A1A",
+    "primary": "#007AFF",
+    "primary_hover": "#3395FF",
+    "accent_success": "#00FF66",
+    "accent_warning": "#FF3B30",
+    "accent_warning_hover": "#FF5C53",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A0A0A0",
+    "text_muted": "#666666",
+    "border": "#2A2A2A"
+  },
+  "typography": {
+    "fonts": {
+      "heading": "Bebas Neue, sans-serif",
+      "body": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-5xl sm:text-6xl tracking-tight leading-none",
+      "h2": "text-3xl sm:text-4xl tracking-tight",
+      "h3": "text-xl sm:text-2xl tracking-tight",
+      "body": "text-sm sm:text-base leading-relaxed tracking-tight",
+      "label": "text-xs tracking-[0.2em] uppercase"
+    }
+  },
+  "layout_and_spacing": {
+    "strategy": "MODE B: THE CONTROL ROOM GRID",
+    "base_grid": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4",
+    "gap": "gap-4 md:gap-6",
+    "padding": "p-4 md:p-8",
+    "border_radius": "rounded-none",
+    "borders": "border border-border",
+    "alignment_rules": "Left-align form inputs and data metrics for tactical clarity. Use full-height (h-full) on grid items."
+  },
+  "surfaces_and_effects": {
+    "header": "Solid background bg-[#050505] with a hard bottom border border-[#2A2A2A].",
+    "cards": "Grid Borders (Technical Look). Flat background (#121212), 1px solid border (#2A2A2A), no shadow. On hover: border-white/50.",
+    "inputs": "Retro-Futurism. Deep black background (#000000), 1px border (#2A2A2A), focus state: border-[#007AFF] and drop-shadow-[0_0_8px_rgba(0,122,255,0.5)].",
+    "upload_zone": "The Tracing Beam effect. Dashed border with a subtle blue glow on hover. bg-black/50 backdrop-blur-md.",
+    "buttons": "Tactical Minimalism. Sharp 1px solid stroke or high-saturation block. Primary CTA: bg-[#007AFF] text-white rounded-none hover:bg-[#3395FF]."
+  },
+  "components": {
+    "hero_section": {
+      "background_image": "hero_city_night",
+      "layout": "Overlapping asymmetric elements with 3D text effect or high-contrast drop shadows. Max overlay opacity bg-black/50.",
+      "content": "Title 'PRECISION FIX', Subtitle 'FiveM Configuration Optimizer'."
+    },
+    "upload_zone": {
+      "type": "Drag & Drop File Upload",
+      "files": ["citizen.cfg", "settings.xml", "GTAVConfig.xml"],
+      "styling": "Terminal-like dashed border container, centered upload icon."
+    },
+    "hardware_form": {
+      "type": "Input Grid",
+      "fields": ["CPU", "GPU", "RAM", "Monitor Refresh Rate"],
+      "styling": "Dense, compact Shadcn inputs with JetBrains Mono font."
+    },
+    "preset_selector": {
+      "type": "Toggle Cards",
+      "options": ["Low-end PC", "Competitive (Max FPS / Min Input Lag)"],
+      "styling": "Bento layout with active state indicated by 1px #00FF66 border and subtle green inner glow."
+    },
+    "ai_toggle": {
+      "type": "Switch",
+      "label": "AI-Powered Personalized Recommendations",
+      "styling": "Custom Shadcn Switch. When active, handle glows #007AFF."
+    },
+    "comparison_table": {
+      "type": "Data Table",
+      "styling": "Brutalist comparison. Raw HTML table or Shadcn Table. No round corners. Column 'Before' uses red text (#FF3B30), 'After' uses green text (#00FF66)."
+    },
+    "download_cta": {
+      "type": "Primary Button",
+      "label": "Download Optimized Config",
+      "styling": "Large block button, w-full, bg-[#00FF66] text-black font-bold uppercase hover:bg-[#00CC52]."
+    }
+  },
+  "media_and_images": {
+    "images": [
+      {
+        "slug": "hero_city_night",
+        "url": "https://static.prod-images.emergentagent.com/jobs/4470e881-c075-436f-ae7d-5544692bf059/images/8b44a92bac81423a0e199ad68970a06947b9fc8e1b904d6acd45de58ed3fa019.png",
+        "description": "Hero background for the landing page. Dark moody realistic city street at night, neon reflections in puddles.",
+        "usage": "Use as a background for the top hero section. Apply a bg-gradient-to-b from-black/80 to-[#050505] overlay."
+      },
+      {
+        "slug": "tech_grid_bg",
+        "url": "https://static.prod-images.emergentagent.com/jobs/4470e881-c075-436f-ae7d-5544692bf059/images/6913e04fff7fb8fe9537604984e3f601d9c6e9819fd4e60f98fe2b788e150ee7.png",
+        "description": "Abstract dark technical grid background.",
+        "usage": "Use as a subtle repeating or fixed background for the main config optimizer workspace area. Opacity: 30%."
+      },
+      {
+        "slug": "motherboard_macro",
+        "url": "https://images.unsplash.com/photo-1580090918915-b2678c8a3d5a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwyfHxnYW1pbmclMjBQQyUyMG1vdGhlcmJvYXJkJTIwbWFjcm98ZW58MHx8fHwxNzc5MzczMTY4fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Macro shot of a motherboard.",
+        "usage": "Use as a subtle image layer inside the hardware spec card to add texture."
+      }
+    ],
+    "icons": {
+      "library": "@phosphor-icons/react",
+      "installation": "yarn add @phosphor-icons/react",
+      "usage": "Use Phosphor icons for a technical, crisp look. E.g., CPU, Upload, Warning, Download, Lightning."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Install `@phosphor-icons/react` for icons.",
+    "Add fonts `Bebas Neue` and `JetBrains Mono` via Google Fonts in index.html.",
+    "Use raw HTML/Tailwind for the hero section to achieve the requested overlapping and high-contrast look.",
+    "Use Shadcn UI for the Table, Switch, Select, and Inputs, but strip out rounded corners (`rounded-none`) and override defaults to match the tactical dark theme.",
+    "Ensure all interactive elements have `data-testid` attributes with kebab-case.",
+    "When displaying the Before/After table, use monospace font for the config keys/values.",
+    "Implement the 'Control Room Grid' for the main app layout. Avoid standard centered cards. Use dense, edge-to-edge widget layouts.",
+    "The primary button for downloading the config should have a highly visible color like Volt Green (#00FF66) with black text for contrast.",
+    "Use `framer-motion` for subtle entrance animations on the data table and upload zone."
+  ]
+}
