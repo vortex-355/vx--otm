@@ -4,14 +4,15 @@
   "version": "1.0.0",
   "identifier": "com.vxotm.app",
   "build": {
-    "beforeBuildCommand": "cd ../frontend && yarn build",
-    "beforeDevCommand": "cd ../frontend && yarn start",
+    "beforeBuildCommand": "cd ../../frontend && yarn build",
+    "beforeDevCommand": "cd ../../frontend && yarn start",
     "devUrl": "http://localhost:3000",
-    "frontendDist": "../frontend/build"
+    "frontendDist": "../../frontend/build"
   },
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "VX OTM — PC Control Center",
         "width": 1280,
         "height": 800,
@@ -34,6 +35,7 @@
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
+      "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
     "externalBin": [
@@ -41,7 +43,7 @@
     ],
     "windows": {
       "wix": {
-        "language": ["en-US", "pt-PT"]
+        "language": ["en-US"]
       },
       "nsis": {
         "installerIcon": "icons/icon.ico",
@@ -49,6 +51,6 @@
       }
     },
     "shortDescription": "VX OTM — FiveM + Windows + Network optimizer with AI",
-    "longDescription": "VX OTM is a complete PC Control Center: FiveM config optimizer, generic game configs (CS2, Valorant, Fortnite, etc.), Windows tweaks (disable Game Bar, telemetry, bloatware), Network tuning (DNS, Nagle) and AI-powered hardware profiler / diagnoser via Claude Sonnet 4.5."
+    "longDescription": "VX OTM is a complete PC Control Center: FiveM config optimizer, generic game configs, Windows tweaks, Network tuning and AI-powered hardware profiler / diagnoser via Claude Sonnet 4.5."
   }
 }
